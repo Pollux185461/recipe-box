@@ -153,7 +153,7 @@
   /* アラーム時の画面明滅 */
   #alarm-veil{position:fixed;inset:0;background:var(--accent);opacity:0;pointer-events:none;z-index:40}
   #alarm-veil.on{animation:veilPulse 1.15s ease-in-out infinite}
-  @keyframes veilPulse{0%,100%{opacity:0}50%{opacity:.15}}
+  @keyframes veilPulse{0%,100%{opacity:0}50%{opacity:.24}}
 
   /* チャート */
   .chart-box{
@@ -273,7 +273,7 @@
 
   @media (prefers-reduced-motion: reduce){
     *{transition:none !important;animation:none !important}
-    #alarm-veil.on{opacity:.12}
+    #alarm-veil.on{opacity:.16}
   }
 </style>
 </head>
@@ -562,7 +562,7 @@ async function persist(){
     if(prevRaw){
       try{ await store.set(BAK, prevRaw); }catch(e){}
     }
-    state.storageOk = await store.set(KEY, JSON.stringify({version:8, recipes: merged}));
+    state.storageOk = await store.set(KEY, JSON.stringify({version:9, recipes: merged}));
   }catch(e){ state.storageOk = false; }
   if(!state.storageOk) toast("保存領域に届きませんでした");
 }
@@ -924,7 +924,7 @@ function renderForm(){
 }
 
 async function renderData(){
-  const json = JSON.stringify({version:8, recipes: state.recipes}, null, 2);
+  const json = JSON.stringify({version:9, recipes: state.recipes}, null, 2);
   $app.innerHTML = `
     <button class="back" data-action="back">← 一覧へ</button>
     <div class="d-title" style="font-size:21px">書き出し・読み込み</div>
@@ -978,19 +978,23 @@ function chime(){
   try{
     if(!audioCtx) return;
     const t0 = audioCtx.currentTime;
-    [[0, 1046], [0.28, 1318], [0.56, 1046]].forEach(([off, f]) => {
-      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = "triangle"; o.frequency.value = f;
-      o.connect(g); g.connect(audioCtx.destination);
-      g.gain.setValueAtTime(0.001, t0 + off);
-      g.gain.exponentialRampToValueAtTime(0.5, t0 + off + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.001, t0 + off + 0.42);
-      o.start(t0 + off); o.stop(t0 + off + 0.45);
+    /* 音楽の上から切り込むための、硬く高い4打(基音+オクターブ上を重ねる) */
+    [0, 0.22, 0.44, 0.72].forEach((off, idx) => {
+      const base = idx % 2 === 0 ? 1568 : 2093; /* G6とC7を交互に */
+      [[base, "square", 0.4], [base * 2, "sine", 0.15]].forEach(([freq, type, peak]) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = type; o.frequency.value = freq;
+        o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.001, t0 + off);
+        g.gain.exponentialRampToValueAtTime(peak, t0 + off + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + off + 0.28);
+        o.start(t0 + off); o.stop(t0 + off + 0.30);
+      });
     });
   }catch(e){}
 }
 function buzz(){
-  try{ if(navigator.vibrate) navigator.vibrate([350, 120, 350, 120, 550]); }catch(e){}
+  try{ if(navigator.vibrate) navigator.vibrate([420, 140, 420]); }catch(e){}
 }
 function alarmStart(){
   alarm.on = true;
@@ -1000,9 +1004,14 @@ function alarmStart(){
   if(veil) veil.classList.add("on");
   alarm.int = setInterval(() => {
     n++;
-    if(n > 20){ alarmStop(); scheduleFinishRevert(); return; }
+    if(n > 27){
+      /* 約30秒で音と振動は止めるが、「時間だ」の表示は受け取られるまで灯し続ける */
+      alarmStop();
+      unlockScreen();
+      return;
+    }
     chime(); buzz();
-  }, 1500);
+  }, 1100);
 }
 function alarmStop(){
   if(!alarm.on) return;
@@ -1042,6 +1051,7 @@ function startTimer(key, sec, pill){
   if(!val || !go) return;
   ensureAudio();
   lockScreen();
+  try{ if(navigator.vibrate) navigator.vibrate(35); }catch(e){} /* 開始の合図兼、振動が生きているかの診断 */
   pill.classList.add("running");
   go.textContent = "タップで中止";
   const end = Date.now() + sec * 1000;
@@ -1053,8 +1063,11 @@ function startTimer(key, sec, pill){
       activeTimer.finished = true;
       pill.classList.remove("running");
       pill.classList.add("finished");
-      val.textContent = "できた";
-      go.textContent = "タップで止める";
+
+      /* 大工の言葉（できた）を、俺の言葉で上書きする */
+      val.textContent = "時間だ";
+      go.textContent = "タップして受け取れ";
+
       alarmStart();
     }
   };
@@ -1163,6 +1176,16 @@ document.addEventListener("click", async (ev) => {
   if(act === "timer"){
     const key = el.dataset.key;
     const sec = Number(el.dataset.sec);
+    if(activeTimer && activeTimer.key === key && activeTimer.finished){
+      /* 鳴り終えて灯ったままの「時間だ」を受け取る */
+      stopTimer();
+      el.classList.remove("running","finished");
+      const val = document.getElementById("tval-" + key);
+      const go  = document.getElementById("tgo-" + key);
+      if(val) val.textContent = fmtSec(sec);
+      if(go)  go.textContent = "▶ 計る";
+      return;
+    }
     if(activeTimer && activeTimer.key === key && !activeTimer.finished){
       stopTimer();
       el.classList.remove("running","finished");
