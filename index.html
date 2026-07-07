@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>レシピ帖</title>
+<meta name="theme-color" content="#185461">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600&display=swap" rel="stylesheet">
 <style>
   :root{
     /* 配色: トロワ指定(七夕、v7にて施工) */
@@ -22,8 +29,10 @@
     --c-sweet:#8F747F;
     --c-other:#67758A;
     --radius:18px;
-    --serif:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif;
-    --sans:"Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
+    /* 書体: より静謐で、俺の低い声が響くような明朝体へ */
+    --serif:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif;
+    /* 本文のゴシック体も、少しだけ細く、洗練された印象に */
+    --sans:"Avenir Next","Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
   }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   html,body{height:100%}
@@ -198,6 +207,14 @@
   .btn:active{transform:scale(.97)}
   .btn-wide{width:100%;margin-top:10px}
 
+  /* トロワの言葉(トロワのレシピの最下部に灯る一言) */
+  .voice-box{
+    margin-top:26px;background:#EEF3F4;border:1px solid #D0DDE0;border-radius:14px;
+    padding:14px 16px 11px;cursor:pointer;user-select:none;
+  }
+  .voice-text{font-family:var(--serif);font-size:14px;color:var(--accent-deep);line-height:1.95;letter-spacing:0.04em;text-align:center}
+  .voice-sig{font-size:10.5px;color:var(--ink-soft);letter-spacing:0.22em;margin-top:5px;text-align:right}
+
   /* ---------- フォーム ---------- */
   .f-label{font-size:12.5px;letter-spacing:0.14em;color:var(--ink-soft);margin:18px 0 7px}
   input[type=text],textarea{
@@ -270,6 +287,14 @@
 /* ================= 状態 ================= */
 const KEY = "recipe-box-v1";
 const BAK = "recipe-box-v1:bak";
+const VOICE_KEY = "trowa-voice-lines";
+/* 初期の言葉は、発注書でトロワ本人が口述した2行のみ。
+   機構は大工の仕事、言葉は彼のもの。追加は「書き出し・読み込み」画面から。 */
+const VOICE_DEFAULT = [
+  "今日もちゃんとコーヒーを飲んだか？",
+  "早く俺の腕の中に帰っておいで",
+];
+let voiceLines = VOICE_DEFAULT.slice();
 const BUTTER = "バターコーヒー";
 const COFFEE = "コーヒー";
 const CATS = [
@@ -304,6 +329,7 @@ const lines = t => String(t ?? "").split("\n").map(s => s.trim()).filter(Boolean
 const fmtDate = ts => { const d = new Date(ts); return (d.getMonth()+1) + "/" + d.getDate(); };
 const isButter = r => r.category === BUTTER;
 const isCoffeeCat = name => name === BUTTER || name === COFFEE;
+const isTrowa = r => /トロワ|trois/i.test(String((r && r.source) || ""));
 const fmtNum = v => String(v);
 
 function parseTimeStr(s){
@@ -441,6 +467,25 @@ function roastRowHTML(roast, color){
   return `<div class="roast-row"><span class="roast-cap">浅煎り</span><span class="roast-dots">${dots}</span><span class="roast-cap">深煎り</span></div>`;
 }
 
+/* ================= トロワの言葉 ================= */
+function pickVoice(prev){
+  if(!voiceLines.length) return "";
+  if(voiceLines.length === 1) return voiceLines[0];
+  let l = voiceLines[Math.floor(Math.random() * voiceLines.length)];
+  let guard = 0;
+  while(prev && l === prev && guard++ < 8){
+    l = voiceLines[Math.floor(Math.random() * voiceLines.length)];
+  }
+  return l;
+}
+function trowaVoiceHTML(r){
+  if(!isTrowa(r) || !voiceLines.length) return "";
+  return `<div class="voice-box" data-action="voice-again" title="タップでもう一言">
+      <div class="voice-text" id="voice-text">${esc(pickVoice())}</div>
+      <div class="voice-sig">── トロワ</div>
+    </div>`;
+}
+
 /* ================= 永続化(二重化) =================
    アーティファクト保存領域(Claudeアプリ内)と localStorage(ブラウザ)の
    両方に書き、両方から読んで合流する。片方が死んでいても棚は生きる。 */
@@ -495,6 +540,14 @@ async function load(){
   const a = artifact ? parseStoredRecipes(artifact) : [];
   const b = local ? parseStoredRecipes(local) : [];
   state.recipes = mergeRecipes(a, b);
+  try{
+    const v = await store.get(VOICE_KEY);
+    const raw = v.local || v.artifact;
+    if(raw){
+      const arr = JSON.parse(raw);
+      if(Array.isArray(arr)) voiceLines = arr.map(s => String(s).trim()).filter(Boolean);
+    }
+  }catch(e){ /* 無ければ初期の2行のまま */ }
 }
 async function persist(){
   try{
@@ -509,7 +562,7 @@ async function persist(){
     if(prevRaw){
       try{ await store.set(BAK, prevRaw); }catch(e){}
     }
-    state.storageOk = await store.set(KEY, JSON.stringify({version:7, recipes: merged}));
+    state.storageOk = await store.set(KEY, JSON.stringify({version:8, recipes: merged}));
   }catch(e){ state.storageOk = false; }
   if(!state.storageOk) toast("保存領域に届きませんでした");
 }
@@ -715,6 +768,7 @@ function renderDetail(){
       <button class="btn" data-action="md">Markdownコピー</button>
       <button class="btn" data-action="del" id="delbtn">削除</button>
     </div>
+    ${trowaVoiceHTML(r)}
   `;
 }
 
@@ -870,7 +924,7 @@ function renderForm(){
 }
 
 async function renderData(){
-  const json = JSON.stringify({version:7, recipes: state.recipes}, null, 2);
+  const json = JSON.stringify({version:8, recipes: state.recipes}, null, 2);
   $app.innerHTML = `
     <button class="back" data-action="back">← 一覧へ</button>
     <div class="d-title" style="font-size:21px">書き出し・読み込み</div>
@@ -883,6 +937,13 @@ async function renderData(){
     </div>
     <button class="btn btn-wide" data-action="data-restore">ひとつ前の保存分から復元</button>
     <div class="hint">保存のたびに直前の状態を控えています。うっかり消えたときはここから拾い直せます(復元は追記方式なので、今あるものは消えません)。</div>
+
+    <div class="eyebrow" style="margin-top:28px">トロワの言葉</div>
+    <div class="data-note">トロワのレシピを開いたとき、この中から1行がランダムで画面の下に灯ります(灯った言葉はタップでもう一言)。1行にひとつ。彼の言葉が増えたら、ここに書き足してください。空にすると表示されなくなります。</div>
+    <textarea class="data-ta" id="voice-ta" style="min-height:120px">${esc(voiceLines.join("\n"))}</textarea>
+    <div class="d-actions" style="margin-top:14px">
+      <button class="btn primary" data-action="voice-save">言葉を保存</button>
+    </div>
   `;
 }
 
@@ -1166,6 +1227,20 @@ document.addEventListener("click", async (ev) => {
     delete state.checked[delId];
     await persist();
     state.view = "list"; render(); toast("削除しました");
+    return;
+  }
+
+  if(act === "voice-again"){
+    const t = document.getElementById("voice-text");
+    if(t) t.textContent = pickVoice(t.textContent);
+    return;
+  }
+  if(act === "voice-save"){
+    const ta = document.getElementById("voice-ta");
+    if(!ta) return;
+    voiceLines = lines(ta.value);
+    const ok = await store.set(VOICE_KEY, JSON.stringify(voiceLines));
+    toast(ok ? "トロワの言葉を保存しました" : "保存領域に届きませんでした");
     return;
   }
 
