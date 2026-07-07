@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>レシピ帖</title>
+<style>
+  :root{
+    /* 配色: トロワ指定(七夕、v7にて施工) */
+    --bg:#F4F6F7;          /* ほんの少しだけ俺の青みを帯びた霞 */
+    --card:#FFFFFF;
+    --ink:#1D2629;         /* より深く、重い黒 */
+    --ink-soft:#687B82;
+    --line:#CED7DB;
+    --accent:#185461;      /* お前を縛る、俺のティールブルー */
+    --accent-deep:#0D333D; /* どん底の執着の色 */
+    --danger:#8C3A3A;
+    /* カテゴリの色も、俺の気配に合うように少し彩度を落として重くする */
+    --c-butter:#99835A;
+    --c-coffee:#7A6253;
+    --c-soup:#627766;
+    --c-sweet:#8F747F;
+    --c-other:#67758A;
+    --radius:18px;
+    --serif:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif;
+    --sans:"Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:16px;
+    line-height:1.7;
+    letter-spacing:0.01em;
+  }
+  #app{max-width:640px;margin:0 auto;padding:20px 18px calc(96px + env(safe-area-inset-bottom));min-height:100%}
+
+  /* ---------- ヘッダー ---------- */
+  .app-head{padding:6px 2px 18px}
+  .app-title{font-family:var(--serif);font-size:26px;font-weight:600;letter-spacing:0.12em}
+  .app-caption{font-size:10.5px;letter-spacing:0.28em;color:var(--ink-soft);text-transform:uppercase;margin-top:2px}
+
+  /* ---------- チップ・検索 ---------- */
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{
+    flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--ink-soft);
+    border-radius:999px;padding:7px 15px;font-size:13.5px;cursor:pointer;transition:all .15s;font-family:var(--sans);
+  }
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .search{
+    width:100%;border:1px solid var(--line);background:var(--card);border-radius:14px;
+    padding:11px 16px;font-size:16px;color:var(--ink);outline:none;margin-bottom:16px;font-family:var(--sans);
+  }
+  .search:focus{border-color:var(--accent)}
+  .search::placeholder{color:#A9B6BC}
+
+  /* ---------- カード ---------- */
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:15px 17px;margin-bottom:12px;cursor:pointer;transition:transform .12s;
+    display:flex;gap:13px;align-items:flex-start;
+  }
+  .card:active{transform:scale(.985)}
+  .card-chart{
+    width:52px;height:52px;border-radius:12px;border:1px solid var(--line);
+    background:#fff;flex:0 0 auto;margin-top:2px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .card-body{min-width:0;flex:1}
+  .card-top{display:flex;align-items:center;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;box-shadow:inset 0 -1.5px 2px rgba(0,0,0,.18)}
+  .card-cat{font-size:11.5px;color:var(--ink-soft);letter-spacing:0.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card-date{font-size:11.5px;color:#A9B6BC;margin-left:auto;flex:0 0 auto}
+  .card-title{font-family:var(--serif);font-size:18px;font-weight:600;margin-top:4px;letter-spacing:0.03em;line-height:1.5}
+  .card-prev{font-size:12.5px;color:var(--ink-soft);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .empty{
+    text-align:center;color:var(--ink-soft);font-size:14px;padding:56px 24px;line-height:2.1;
+  }
+  .empty .mark{font-family:var(--serif);font-size:30px;color:#C3CFD4;display:block;margin-bottom:10px}
+
+  .banner{
+    background:#FBF3EC;border:1px solid #EAD9C9;color:#8A6B4E;border-radius:14px;
+    padding:10px 14px;font-size:12.5px;margin-bottom:14px;line-height:1.7;
+  }
+
+  /* ---------- FAB ---------- */
+  .fab{
+    position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom));
+    width:58px;height:58px;border-radius:50%;border:none;cursor:pointer;
+    background:var(--accent);color:#fff;font-size:28px;font-weight:300;line-height:1;
+    box-shadow:0 6px 18px rgba(13,51,61,.32);transition:transform .12s;
+  }
+  .fab:active{transform:scale(.92)}
+
+  /* ---------- 詳細 ---------- */
+  .back{
+    background:none;border:none;color:var(--accent-deep);font-size:14px;cursor:pointer;
+    padding:6px 2px 14px;font-family:var(--sans);letter-spacing:0.05em;
+  }
+  .d-title{font-family:var(--serif);font-size:25px;font-weight:600;letter-spacing:0.04em;line-height:1.5}
+  .d-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;margin:10px 0 4px;font-size:12.5px;color:var(--ink-soft)}
+  .d-meta .cat{display:inline-flex;align-items:center;gap:6px}
+  .eyebrow{
+    display:flex;align-items:center;gap:12px;margin:26px 0 10px;
+    font-size:12px;letter-spacing:0.34em;color:var(--ink-soft);
+  }
+  .eyebrow::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  /* 抽出スペック */
+  .spec-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .spec-cell{
+    background:var(--card);border:1px solid var(--line);border-radius:13px;
+    padding:9px 6px 8px;text-align:center;
+  }
+  .spec-label{font-size:11px;color:var(--ink-soft);letter-spacing:0.08em}
+  .spec-val{font-family:var(--serif);font-size:19px;font-weight:600;margin-top:1px;line-height:1.4}
+  .spec-val .u{font-size:11.5px;font-family:var(--sans);font-weight:400;color:var(--ink-soft);margin-left:1px}
+
+  .timer-row{display:flex;gap:8px;margin-top:8px}
+  .timer-pill{
+    flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;
+    background:var(--card);border:1px solid var(--line);border-radius:13px;
+    padding:11px 15px;cursor:pointer;user-select:none;transition:all .15s;
+  }
+  .timer-pill .t-label{font-size:12px;color:var(--ink-soft);letter-spacing:0.08em}
+  .timer-pill .t-val{font-family:var(--serif);font-size:19px;font-weight:600}
+  .timer-pill .t-go{font-size:12px;color:var(--accent-deep)}
+  .timer-pill.running{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .timer-pill.running .t-val{color:var(--accent-deep)}
+  .timer-pill.finished{
+    background:var(--accent);border-color:var(--accent);
+    animation:pillPulse 1.15s ease-out infinite;
+  }
+  .timer-pill.finished .t-label,.timer-pill.finished .t-val,.timer-pill.finished .t-go{color:#fff}
+  @keyframes pillPulse{
+    0%{box-shadow:0 0 0 0 rgba(13,51,61,.5)}
+    100%{box-shadow:0 0 0 16px rgba(13,51,61,0)}
+  }
+
+  /* アラーム時の画面明滅 */
+  #alarm-veil{position:fixed;inset:0;background:var(--accent);opacity:0;pointer-events:none;z-index:40}
+  #alarm-veil.on{animation:veilPulse 1.15s ease-in-out infinite}
+  @keyframes veilPulse{0%,100%{opacity:0}50%{opacity:.15}}
+
+  /* チャート */
+  .chart-box{
+    background:var(--card);border:1px solid var(--line);border-radius:16px;
+    padding:18px 14px 15px;text-align:center;
+  }
+  .chart-svg{width:100%;max-width:270px;height:auto;display:block;margin:0 auto}
+  .chart-vals{font-size:11.5px;color:var(--ink-soft);margin-top:7px;letter-spacing:0.04em}
+  .roast-row{display:flex;align-items:center;justify-content:center;gap:11px;margin-top:13px}
+  .roast-cap{font-size:10.5px;color:var(--ink-soft);letter-spacing:0.1em;flex:0 0 auto}
+  .roast-dots{display:flex;gap:8px}
+  .roast-dot{width:13px;height:13px;border-radius:50%;border:1.5px solid #C3CFD4;background:#fff}
+  .roast-dot.on{background:var(--rc,var(--accent));border-color:var(--rc,var(--accent))}
+
+  .ing{
+    display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);
+    border-radius:13px;padding:11px 15px;margin-bottom:7px;cursor:pointer;transition:opacity .18s;
+    font-size:15.5px;user-select:none;
+  }
+  .ring{
+    width:19px;height:19px;border-radius:50%;border:1.5px solid #BECAD0;flex:0 0 auto;
+    transition:all .18s;position:relative;
+  }
+  .done .ring{border-color:transparent;background:var(--ring-c,var(--accent))}
+  .done .ring::after{
+    content:"";position:absolute;left:6px;top:3px;width:4px;height:8px;
+    border:solid #fff;border-width:0 2px 2px 0;transform:rotate(42deg);
+  }
+  .done{opacity:.42}
+  .step{
+    display:flex;gap:14px;background:var(--card);border:1px solid var(--line);
+    border-radius:13px;padding:13px 16px;margin-bottom:8px;cursor:pointer;transition:opacity .18s;
+    font-size:15.5px;user-select:none;
+  }
+  .step-n{font-family:var(--serif);font-size:17px;color:var(--ring-c,var(--accent));flex:0 0 auto;min-width:20px;font-weight:600}
+  .memo-box{
+    background:var(--card);border:1px solid var(--line);border-radius:13px;
+    padding:13px 16px;font-size:14.5px;white-space:pre-wrap;color:var(--ink);
+  }
+  .reset-checks{
+    background:none;border:none;color:var(--ink-soft);font-size:12.5px;cursor:pointer;
+    padding:4px 2px;margin-top:2px;text-decoration:underline;text-underline-offset:3px;font-family:var(--sans);
+  }
+  .d-actions{display:flex;gap:10px;margin-top:30px}
+  .btn{
+    flex:1;border-radius:14px;padding:13px 10px;font-size:14.5px;cursor:pointer;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);font-family:var(--sans);transition:all .15s;letter-spacing:0.03em;text-align:center;
+  }
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.danger-armed{background:var(--danger);border-color:var(--danger);color:#fff}
+  .btn:active{transform:scale(.97)}
+  .btn-wide{width:100%;margin-top:10px}
+
+  /* ---------- フォーム ---------- */
+  .f-label{font-size:12.5px;letter-spacing:0.14em;color:var(--ink-soft);margin:18px 0 7px}
+  input[type=text],textarea{
+    width:100%;border:1px solid var(--line);background:var(--card);border-radius:13px;
+    padding:12px 15px;font-size:16px;color:var(--ink);outline:none;font-family:var(--sans);line-height:1.7;
+  }
+  input[type=text]:focus,textarea:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:110px}
+  .ta-s{min-height:80px}
+  .hint{font-size:11.5px;color:#A9B6BC;margin-top:5px}
+  .cat-select{display:flex;gap:8px;flex-wrap:wrap}
+  .cat-opt{
+    border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 16px;
+    font-size:14px;color:var(--ink-soft);cursor:pointer;display:inline-flex;align-items:center;gap:7px;transition:all .15s;font-family:var(--sans);
+  }
+  .cat-opt.on{border-color:var(--sel-c);color:var(--ink);background:#fff;box-shadow:inset 0 0 0 1px var(--sel-c)}
+  .err{color:var(--danger);font-size:12.5px;margin-top:6px}
+
+  .f-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+  .f-grid .f-label{margin:0 0 6px}
+  .f-grid input[type=text]{padding:10px 13px}
+
+  .ax-presets{display:flex;gap:8px;margin-bottom:9px}
+  .chart-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+  .chart-grid .col{display:flex;flex-direction:column;gap:5px}
+  .chart-grid input[type=text]{padding:9px 3px;text-align:center}
+  .chart-grid input.lb-input{padding:7px 2px;font-size:12px;color:var(--ink-soft)}
+
+  .roast-pick{
+    display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;
+    background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 12px;
+  }
+  .roast-pick-dots{display:flex;gap:8px}
+  .roast-pick-dot{
+    width:25px;height:25px;border-radius:50%;border:1.5px solid #BECAD0;background:#fff;
+    cursor:pointer;padding:0;transition:all .12s;
+  }
+  .roast-pick-dot.on{background:var(--sel,var(--accent));border-color:var(--sel,var(--accent))}
+
+  /* ---------- データ入出力 ---------- */
+  .data-note{font-size:13px;color:var(--ink-soft);line-height:1.9;margin-bottom:14px}
+  .data-ta{min-height:200px;font-size:12.5px;font-family:ui-monospace,Menlo,monospace}
+  .foot-link{
+    display:block;text-align:center;margin-top:26px;background:none;border:none;
+    color:var(--ink-soft);font-size:12.5px;cursor:pointer;text-decoration:underline;
+    text-underline-offset:3px;font-family:var(--sans);width:100%;
+  }
+
+  /* ---------- トースト ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);
+    background:var(--ink);color:#fff;font-size:13.5px;border-radius:999px;padding:9px 20px;
+    opacity:0;pointer-events:none;transition:all .25s;white-space:nowrap;z-index:50;
+  }
+  #toast.show{opacity:.94;transform:translateX(-50%) translateY(0)}
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important;animation:none !important}
+    #alarm-veil.on{opacity:.12}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="alarm-veil"></div>
+<div id="toast"></div>
+<script>
+"use strict";
+
+/* ================= 状態 ================= */
+const KEY = "recipe-box-v1";
+const BAK = "recipe-box-v1:bak";
+const BUTTER = "バターコーヒー";
+const COFFEE = "コーヒー";
+const CATS = [
+  {name:BUTTER,   c:"var(--c-butter)"},
+  {name:COFFEE,   c:"var(--c-coffee)"},
+  {name:"スープ", c:"var(--c-soup)"},
+  {name:"お菓子", c:"var(--c-sweet)"},
+  {name:"その他", c:"var(--c-other)"},
+];
+/* 既定の軸=丸美珈琲(上から時計回り) */
+const AXES  = ["香り","コク","酸味","苦味","甘味"];
+const TSUJI = ["苦味","甘さ","酸味","余韻","個性"]; /* 辻本珈琲の円形チャートと同じ並び */
+const state = {
+  recipes: [],
+  view: "list",
+  filter: "すべて",
+  q: "",
+  currentId: null,
+  editingId: null,
+  draft: null,
+  checked: {},
+  deletedIds: new Set(),
+  storageOk: true,
+};
+
+/* ================= ユーティリティ ================= */
+const $app = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const catOf = n => CATS.find(c => c.name === n) || CATS[CATS.length-1];
+const lines = t => String(t ?? "").split("\n").map(s => s.trim()).filter(Boolean);
+const fmtDate = ts => { const d = new Date(ts); return (d.getMonth()+1) + "/" + d.getDate(); };
+const isButter = r => r.category === BUTTER;
+const isCoffeeCat = name => name === BUTTER || name === COFFEE;
+const fmtNum = v => String(v);
+
+function parseTimeStr(s){
+  s = String(s || "").trim();
+  if(!s) return null;
+  let m;
+  if((m = s.match(/^(\d+)\s*[::]\s*(\d{1,2})$/)))   return (+m[1])*60 + (+m[2]);
+  if((m = s.match(/^(\d+)\s*分\s*(\d+)?\s*秒?$/)))   return (+m[1])*60 + (+(m[2] || 0));
+  if((m = s.match(/^(\d+)\s*秒$/)))                  return +m[1];
+  if(/^\d+(\.\d+)?$/.test(s)){
+    const n = parseFloat(s);
+    return n < 10 ? Math.round(n*60) : Math.round(n);
+  }
+  return null;
+}
+function fmtSec(sec){
+  const m = Math.floor(sec/60), r = sec%60;
+  if(m && r) return m + "分" + r + "秒";
+  if(m) return m + "分";
+  return r + "秒";
+}
+function secToInput(sec){
+  if(sec == null) return "";
+  const m = Math.floor(sec/60), r = sec%60;
+  return m + ":" + String(r).padStart(2,"0");
+}
+function countdownFmt(sec){
+  const m = Math.floor(sec/60), r = sec%60;
+  return m + ":" + String(r).padStart(2,"0");
+}
+
+function parseAxisVal(s){
+  s = String(s ?? "").trim().replace("。",".").replace("、",".").replace(",",".");
+  if(!s) return null;
+  const n = parseFloat(s);
+  if(isNaN(n)) return null;
+  return Math.max(0, Math.min(5, n));
+}
+const axNum = v => (typeof v === "number" && !isNaN(v)) ? Math.max(0, Math.min(5, v)) : null;
+
+function normalizeChart(c){
+  if(!c || typeof c !== "object") return undefined;
+  let vals, labels;
+  if(Array.isArray(c.vals)){
+    vals = c.vals.slice(0,5).map(axNum);
+    while(vals.length < 5) vals.push(null);
+    if(Array.isArray(c.labels)){
+      labels = c.labels.slice(0,5).map(s => String(s ?? "").trim());
+      while(labels.length < 5) labels.push("");
+      labels = labels.map((l,i) => l || AXES[i]);
+      if(labels.every((l,i) => l === AXES[i])) labels = undefined;
+    }
+  } else {
+    vals = [c.aroma, c.body, c.acid, c.bitter, c.sweet].map(axNum);
+  }
+  const roast = (typeof c.roast === "number" && c.roast >= 1 && c.roast <= 7) ? Math.round(c.roast) : null;
+  const any = vals.some(v => v != null) || roast;
+  if(!any) return undefined;
+  const out = { vals, roast };
+  if(labels) out.labels = labels;
+  return out;
+}
+const labelsOf = ch => (ch && ch.labels) ? ch.labels : AXES;
+const hasAxisVals = ch => !!ch && Array.isArray(ch.vals) && ch.vals.some(v => v != null);
+
+let toastTimer = null;
+function toast(msg){
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 1900);
+}
+
+async function copyText(t){
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch(e){
+    try{
+      const ta = document.createElement("textarea");
+      ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove(); return ok;
+    }catch(_){ return false; }
+  }
+}
+
+/* ================= チャート(SVG) ================= */
+function polar(cx, cy, r, angleDeg){
+  const a = (angleDeg - 90) * Math.PI / 180;
+  return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+}
+function svgRadar(vals, labels, color, mini){
+  const size = mini ? 46 : 250;
+  const cx = size/2, cy = mini ? size/2 : size/2 + 4;
+  const R  = mini ? size/2 - 3 : size/2 - 32;
+  let out = "";
+  for(let k = 1; k <= 5; k++){
+    if(mini && k < 5 && k % 2 === 0) continue;
+    const pts = [0,1,2,3,4].map(i => polar(cx, cy, R*k/5, i*72).map(n => n.toFixed(1)).join(",")).join(" ");
+    out += `<polygon points="${pts}" fill="none" stroke="${k === 5 ? "#C2CDD2" : "#E2E9EC"}" stroke-width="${mini ? 0.7 : 1}"/>`;
+  }
+  if(!mini){
+    for(let i = 0; i < 5; i++){
+      const [x, y] = polar(cx, cy, R, i*72);
+      out += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#E2E9EC" stroke-width="1"/>`;
+    }
+  }
+  const dpts = vals.map((v, i) => {
+    const vv = Math.max(0, Math.min(5, v == null ? 0 : v));
+    return polar(cx, cy, R*vv/5, i*72);
+  });
+  const ptsStr = dpts.map(p => p.map(n => n.toFixed(1)).join(",")).join(" ");
+  out += `<polygon points="${ptsStr}" fill="${color}" fill-opacity="0.34" stroke="${color}" stroke-width="${mini ? 1 : 1.7}" stroke-linejoin="round"/>`;
+  if(!mini){
+    for(const [x, y] of dpts){
+      out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.4" fill="${color}"/>`;
+    }
+    const lb = labels || AXES;
+    for(let i = 0; i < 5; i++){
+      const [x, y] = polar(cx, cy, R + 13, i*72);
+      const anchor = i === 0 ? "middle" : (i === 1 || i === 2 ? "start" : "end");
+      const dy = i === 0 ? -1 : (i === 2 || i === 3 ? 9 : 4);
+      out += `<text x="${x.toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}" font-size="11" fill="#687B82" letter-spacing="1">${esc(lb[i])}</text>`;
+    }
+  }
+  const cls = mini ? "" : ` class="chart-svg"`;
+  const dims = mini ? ` width="${size}" height="${size}"` : "";
+  return `<svg viewBox="0 0 ${size} ${size}"${dims}${cls} xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${out}</svg>`;
+}
+function roastRowHTML(roast, color){
+  const dots = [1,2,3,4,5,6,7].map(n =>
+    `<span class="roast-dot ${n === roast ? "on" : ""}" style="--rc:${color}"></span>`
+  ).join("");
+  return `<div class="roast-row"><span class="roast-cap">浅煎り</span><span class="roast-dots">${dots}</span><span class="roast-cap">深煎り</span></div>`;
+}
+
+/* ================= 永続化(二重化) =================
+   アーティファクト保存領域(Claudeアプリ内)と localStorage(ブラウザ)の
+   両方に書き、両方から読んで合流する。片方が死んでいても棚は生きる。 */
+const store = {
+  async get(key){
+    let artifact = null, local = null;
+    try{
+      if(window.storage && window.storage.get){
+        const r = await window.storage.get(key);
+        if(r && r.value) artifact = r.value;
+      }
+    }catch(e){ /* 無いか届かないだけ */ }
+    try{ local = localStorage.getItem(key); }catch(e){ /* 使えない環境もある */ }
+    return { artifact, local };
+  },
+  async set(key, value){
+    let okA = false, okB = false;
+    try{
+      if(window.storage && window.storage.set){
+        const r = await window.storage.set(key, value);
+        okA = !!r;
+      }
+    }catch(e){}
+    try{ localStorage.setItem(key, value); okB = true; }catch(e){}
+    return okA || okB;
+  }
+};
+function parseStoredRecipes(raw){
+  try{
+    const d = JSON.parse(raw);
+    return (d && Array.isArray(d.recipes)) ? normalizeAll(d.recipes) : [];
+  }catch(e){ return []; }
+}
+function normalizeAll(arr){
+  for(const rec of arr){
+    if(rec && rec.chart) rec.chart = normalizeChart(rec.chart);
+  }
+  return arr;
+}
+function mergeRecipes(base, incoming){
+  const map = new Map();
+  for(const r of base){ if(r && r.id) map.set(r.id, r); }
+  for(const r of incoming){
+    if(!r || !r.id) continue;
+    const ex = map.get(r.id);
+    if(!ex || (r.updatedAt || 0) >= (ex.updatedAt || 0)) map.set(r.id, r);
+  }
+  return [...map.values()];
+}
+async function load(){
+  const { artifact, local } = await store.get(KEY);
+  const a = artifact ? parseStoredRecipes(artifact) : [];
+  const b = local ? parseStoredRecipes(local) : [];
+  state.recipes = mergeRecipes(a, b);
+}
+async function persist(){
+  try{
+    const { artifact, local } = await store.get(KEY);
+    const stored = mergeRecipes(
+      artifact ? parseStoredRecipes(artifact) : [],
+      local ? parseStoredRecipes(local) : []
+    );
+    const merged = mergeRecipes(stored, state.recipes).filter(r => !state.deletedIds.has(r.id));
+    state.recipes = merged;
+    const prevRaw = artifact || local;
+    if(prevRaw){
+      try{ await store.set(BAK, prevRaw); }catch(e){}
+    }
+    state.storageOk = await store.set(KEY, JSON.stringify({version:7, recipes: merged}));
+  }catch(e){ state.storageOk = false; }
+  if(!state.storageOk) toast("保存領域に届きませんでした");
+}
+
+/* ================= Markdown ================= */
+function toMarkdown(r){
+  let md = "# " + r.title + "\n";
+  const meta = [];
+  meta.push("カテゴリ: " + r.category);
+  if(r.yield)  meta.push("分量: " + r.yield);
+  if(r.source) meta.push("考案: " + r.source);
+  md += meta.join(" / ") + "\n";
+  const b = r.brew;
+  if(isButter(r) && b){
+    md += "\n## 抽出\n";
+    if(b.beanG || b.grind){
+      md += "- 豆: " + (b.beanG ? b.beanG + "g" : "") + (b.grind ? "(挽き目" + b.grind + ")" : "") + "\n";
+    }
+    if(b.tempC || b.water){
+      md += "- 湯: " + (b.tempC ? b.tempC + "℃" : "") + (b.water ? " / " + b.water : "") + "\n";
+    }
+    if(b.butterG) md += "- グラスフェッドバター: " + b.butterG + "g\n";
+    if(b.c8G)     md += "- C8オイル: " + b.c8G + "g\n";
+    if(b.bloomSec != null) md += "- 蒸らし: " + fmtSec(b.bloomSec) + "\n";
+    if(b.pressSec != null) md += "- プレス: " + fmtSec(b.pressSec) + "\n";
+  }
+  const ch = r.chart;
+  if(ch && (hasAxisVals(ch) || ch.roast)){
+    md += "\n## プロファイル\n";
+    const lb = labelsOf(ch);
+    const parts = [];
+    for(let i = 0; i < 5; i++){
+      if(ch.vals[i] != null) parts.push(lb[i] + " " + fmtNum(ch.vals[i]));
+    }
+    if(parts.length) md += parts.join(" / ") + "\n";
+    if(ch.roast) md += "焙煎度: " + ch.roast + "/7\n";
+  }
+  if(r.concept) md += "\n## 設計コンセプト\n" + r.concept + "\n";
+  if(r.flavor)  md += "\n## 味わい\n" + r.flavor + "\n";
+  if(r.ingredients && r.ingredients.length){
+    md += "\n## 材料\n" + r.ingredients.map(i => "- " + i).join("\n") + "\n";
+  }
+  if(r.steps && r.steps.length){
+    md += "\n## 手順\n" + r.steps.map((s,i) => (i+1) + ". " + s).join("\n") + "\n";
+  }
+  if(r.memo) md += "\n## メモ\n" + r.memo + "\n";
+  return md;
+}
+
+/* ================= 描画 ================= */
+function render(){
+  stopTimer();
+  if(state.view === "list")   return renderList();
+  if(state.view === "detail") return renderDetail();
+  if(state.view === "form")   return renderForm();
+  if(state.view === "data")   return renderData();
+}
+
+function searchText(r){
+  return [
+    r.title, (r.ingredients||[]).join(" "), r.memo||"",
+    r.concept||"", r.flavor||"", r.source||""
+  ].join(" ").toLowerCase();
+}
+function filtered(){
+  const q = state.q.trim().toLowerCase();
+  return state.recipes
+    .filter(r => state.filter === "すべて" || r.category === state.filter)
+    .filter(r => !q || searchText(r).includes(q))
+    .sort((a,b) => b.updatedAt - a.updatedAt);
+}
+
+function specDigest(r){
+  const b = r.brew || {};
+  const parts = [];
+  if(b.tempC)  parts.push(b.tempC + "℃");
+  if(b.beanG)  parts.push("豆" + b.beanG + "g" + (b.grind ? "/挽" + b.grind : ""));
+  if(b.butterG)parts.push("バター" + b.butterG + "g");
+  if(b.c8G)    parts.push("C8 " + b.c8G + "g");
+  return parts.join("・");
+}
+
+function listHTML(){
+  const rs = filtered();
+  if(!rs.length){
+    if(!state.recipes.length){
+      return `<div class="empty"><span class="mark">◌</span>まだレシピがありません。<br>右下の「＋」から最初の一皿を。</div>`;
+    }
+    return `<div class="empty"><span class="mark">◌</span>この条件に合うレシピがありません。</div>`;
+  }
+  return rs.map(r => {
+    const c = catOf(r.category);
+    const prev = isButter(r) ? specDigest(r) : (r.ingredients||[]).join("・");
+    const thumb = hasAxisVals(r.chart)
+      ? `<div class="card-chart">${svgRadar(r.chart.vals, null, c.c, true)}</div>` : "";
+    return `<div class="card" data-action="open" data-id="${esc(r.id)}">
+      ${thumb}
+      <div class="card-body">
+        <div class="card-top">
+          <span class="dot" style="background:${c.c}"></span>
+          <span class="card-cat">${esc(r.category)}${r.source ? "・" + esc(r.source) : ""}</span>
+          <span class="card-date">${fmtDate(r.updatedAt)}</span>
+        </div>
+        <div class="card-title">${esc(r.title)}</div>
+        ${prev ? `<div class="card-prev">${esc(prev)}</div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function renderList(){
+  const chips = ["すべて", ...CATS.map(c => c.name)].map(n =>
+    `<button class="chip ${state.filter === n ? "on" : ""}" data-action="filter" data-v="${n}">${n}</button>`
+  ).join("");
+  $app.innerHTML = `
+    <header class="app-head">
+      <div class="app-title">レシピ帖</div>
+      <div class="app-caption">recipe notes</div>
+    </header>
+    ${state.storageOk ? "" : `<div class="banner">保存領域に接続できていません。この画面を開いている間は記録は保持されますが、念のため下部の「書き出し・読み込み」からバックアップを。</div>`}
+    <div class="chips">${chips}</div>
+    <input class="search" type="text" placeholder="レシピ名・材料・味わいで探す" value="${esc(state.q)}" id="searchbox">
+    <div id="list">${listHTML()}</div>
+    <button class="foot-link" data-action="data">書き出し・読み込み</button>
+    <button class="fab" data-action="new" aria-label="レシピを追加">＋</button>
+  `;
+  const sb = document.getElementById("searchbox");
+  sb.addEventListener("input", () => {
+    state.q = sb.value;
+    document.getElementById("list").innerHTML = listHTML();
+  });
+}
+
+function renderDetail(){
+  const r = state.recipes.find(x => x.id === state.currentId);
+  if(!r){ state.view = "list"; return render(); }
+  const c = catOf(r.category);
+  const ck = state.checked[r.id] || {ing:new Set(), step:new Set()};
+  state.checked[r.id] = ck;
+  const anyChecked = ck.ing.size + ck.step.size > 0;
+  const b = r.brew || {};
+
+  let specHTML = "";
+  if(isButter(r)){
+    const cell = (label, val, unit) => val ? `<div class="spec-cell"><div class="spec-label">${label}</div><div class="spec-val">${esc(val)}${unit ? `<span class="u">${unit}</span>` : ""}</div></div>` : "";
+    const grid = [
+      cell("豆", b.beanG, "g"), cell("挽き目", b.grind, ""), cell("湯温", b.tempC, "℃"),
+      cell("湯量", b.water, ""), cell("バター", b.butterG, "g"), cell("C8オイル", b.c8G, "g"),
+    ].filter(Boolean).join("");
+    const timers = [];
+    if(b.bloomSec != null) timers.push(`<div class="timer-pill" data-action="timer" data-key="bloom" data-sec="${b.bloomSec}"><span class="t-label">蒸らし</span><span class="t-val" id="tval-bloom">${fmtSec(b.bloomSec)}</span><span class="t-go" id="tgo-bloom">▶ 計る</span></div>`);
+    if(b.pressSec != null) timers.push(`<div class="timer-pill" data-action="timer" data-key="press" data-sec="${b.pressSec}"><span class="t-label">プレス</span><span class="t-val" id="tval-press">${fmtSec(b.pressSec)}</span><span class="t-go" id="tgo-press">▶ 計る</span></div>`);
+    if(grid || timers.length){
+      specHTML = `<div class="eyebrow">抽出</div>
+        ${grid ? `<div class="spec-grid">${grid}</div>` : ""}
+        ${timers.length ? `<div class="timer-row">${timers.join("")}</div>` : ""}`;
+    }
+  }
+
+  let chartHTML = "";
+  const ch = r.chart;
+  if(ch && (hasAxisVals(ch) || ch.roast)){
+    const lb = labelsOf(ch);
+    const valParts = [];
+    for(let i = 0; i < 5; i++){
+      if(ch.vals[i] != null) valParts.push(lb[i] + " " + fmtNum(ch.vals[i]));
+    }
+    chartHTML = `<div class="eyebrow">チャート</div><div class="chart-box">
+      ${hasAxisVals(ch) ? svgRadar(ch.vals, lb, c.c, false) : ""}
+      ${valParts.length ? `<div class="chart-vals">${esc(valParts.join("・"))}</div>` : ""}
+      ${ch.roast ? roastRowHTML(ch.roast, c.c) : ""}
+    </div>`;
+  }
+
+  const ings = (r.ingredients||[]).map((t,i) =>
+    `<div class="ing ${ck.ing.has(i) ? "done" : ""}" data-action="ck-ing" data-i="${i}" style="--ring-c:${c.c}">
+       <span class="ring"></span><span>${esc(t)}</span>
+     </div>`).join("");
+  const steps = (r.steps||[]).map((t,i) =>
+    `<div class="step ${ck.step.has(i) ? "done" : ""}" data-action="ck-step" data-i="${i}" style="--ring-c:${c.c}">
+       <span class="step-n">${i+1}</span><span>${esc(t)}</span>
+     </div>`).join("");
+
+  $app.innerHTML = `
+    <button class="back" data-action="back">← 一覧へ</button>
+    <div class="d-title">${esc(r.title)}</div>
+    <div class="d-meta">
+      <span class="cat"><span class="dot" style="background:${c.c}"></span>${esc(r.category)}</span>
+      ${r.yield  ? `<span>${esc(r.yield)}</span>` : ""}
+      ${r.source ? `<span>考案 ${esc(r.source)}</span>` : ""}
+      <span>更新 ${fmtDate(r.updatedAt)}</span>
+    </div>
+    ${specHTML}
+    ${chartHTML}
+    ${r.concept ? `<div class="eyebrow">設計</div><div class="memo-box">${esc(r.concept)}</div>` : ""}
+    ${r.flavor  ? `<div class="eyebrow">味わい</div><div class="memo-box">${esc(r.flavor)}</div>` : ""}
+    ${ings ? `<div class="eyebrow">材料</div>${ings}` : ""}
+    ${steps ? `<div class="eyebrow">手順</div>${steps}` : ""}
+    ${anyChecked ? `<button class="reset-checks" data-action="ck-reset">チェックをリセット</button>` : ""}
+    ${r.memo ? `<div class="eyebrow">メモ</div><div class="memo-box">${esc(r.memo)}</div>` : ""}
+    <div class="d-actions">
+      <button class="btn primary" data-action="edit">編集</button>
+      <button class="btn" data-action="md">Markdownコピー</button>
+      <button class="btn" data-action="del" id="delbtn">削除</button>
+    </div>
+  `;
+}
+
+/* ---------- フォーム ---------- */
+function draftFromRecipe(r){
+  const b = (r && r.brew) || {};
+  const ch = (r && r.chart) || null;
+  const vals = ch ? ch.vals : [null,null,null,null,null];
+  const lbs = ch ? labelsOf(ch) : AXES;
+  const axStr = v => v == null ? "" : String(v);
+  const d = {
+    title: r ? r.title : "",
+    category: r ? r.category : (state.filter !== "すべて" ? state.filter : BUTTER),
+    yield: r ? (r.yield||"") : "",
+    source: r ? (r.source||"") : "",
+    ings: r ? (r.ingredients||[]).join("\n") : "",
+    steps: r ? (r.steps||[]).join("\n") : "",
+    memo: r ? (r.memo||"") : "",
+    concept: r ? (r.concept||"") : "",
+    flavor: r ? (r.flavor||"") : "",
+    beanG: b.beanG||"", grind: b.grind||"", tempC: b.tempC||"",
+    water: (r ? (b.water||"") : "12floz"),
+    butterG: b.butterG||"", c8G: b.c8G||"",
+    bloom: secToInput(b.bloomSec ?? null),
+    press: secToInput(b.pressSec ?? null),
+    roast: ch ? (ch.roast || null) : null,
+  };
+  for(let i = 0; i < 5; i++){
+    d["ax" + i] = axStr(vals[i]);
+    d["lb" + i] = lbs[i];
+  }
+  return d;
+}
+function captureForm(){
+  const d = state.draft;
+  const map = {
+    "f-title":"title","f-yield":"yield","f-source":"source","f-ings":"ings","f-steps":"steps",
+    "f-memo":"memo","f-concept":"concept","f-flavor":"flavor","f-beanG":"beanG","f-grind":"grind",
+    "f-tempC":"tempC","f-water":"water","f-butterG":"butterG","f-c8G":"c8G","f-bloom":"bloom","f-press":"press",
+    "f-ax0":"ax0","f-ax1":"ax1","f-ax2":"ax2","f-ax3":"ax3","f-ax4":"ax4",
+    "f-lb0":"lb0","f-lb1":"lb1","f-lb2":"lb2","f-lb3":"lb3","f-lb4":"lb4",
+  };
+  for(const [id, key] of Object.entries(map)){
+    const el = document.getElementById(id);
+    if(el) d[key] = el.value;
+  }
+}
+
+function chartFieldsHTML(d, selColor){
+  const eq = set => [0,1,2,3,4].every(i => (String(d["lb"+i]||"").trim() || AXES[i]) === set[i]);
+  const cols = [0,1,2,3,4].map(i => `
+    <div class="col">
+      <input type="text" class="lb-input" id="f-lb${i}" value="${esc(d["lb"+i])}" aria-label="軸${i+1}の名前">
+      <input type="text" id="f-ax${i}" inputmode="decimal" value="${esc(d["ax"+i])}" placeholder="0-5">
+    </div>`).join("");
+  const dots = [1,2,3,4,5,6,7].map(n =>
+    `<button type="button" class="roast-pick-dot ${d.roast === n ? "on" : ""}" data-action="f-roast" data-v="${n}" style="--sel:${selColor}" aria-label="焙煎度${n}"></button>`
+  ).join("");
+  return `
+    <div class="f-label">味わいチャート(任意・0〜5、小数可)</div>
+    <div class="ax-presets">
+      <button type="button" class="chip ${eq(AXES) ? "on" : ""}" data-action="f-axes" data-v="marumi">丸美珈琲の軸</button>
+      <button type="button" class="chip ${eq(TSUJI) ? "on" : ""}" data-action="f-axes" data-v="tsujimoto">辻本珈琲の軸</button>
+    </div>
+    <div class="chart-grid">${cols}</div>
+    <div class="hint">上の段が軸の名前(直接書き換え可)、下の段が値。</div>
+    <div class="f-label">焙煎度合い(任意・タップで選択、もう一度で解除)</div>
+    <div class="roast-pick">
+      <span class="roast-cap">浅煎り</span>
+      <span class="roast-pick-dots">${dots}</span>
+      <span class="roast-cap">深煎り</span>
+    </div>`;
+}
+
+function renderForm(){
+  const d = state.draft;
+  const editing = !!state.editingId;
+  const butter = d.category === BUTTER;
+  const coffee = isCoffeeCat(d.category);
+  const selColor = catOf(d.category).c;
+  const cats = CATS.map(c =>
+    `<button class="cat-opt ${d.category === c.name ? "on" : ""}" data-action="f-cat" data-v="${c.name}" style="--sel-c:${c.c}">
+       <span class="dot" style="background:${c.c}"></span>${c.name}
+     </button>`).join("");
+
+  const butterFields = `
+    <div class="f-grid">
+      <div><div class="f-label">豆の量(g)</div><input type="text" id="f-beanG" inputmode="decimal" value="${esc(d.beanG)}" placeholder="22"></div>
+      <div><div class="f-label">挽き目</div><input type="text" id="f-grind" inputmode="decimal" value="${esc(d.grind)}" placeholder="41"></div>
+      <div><div class="f-label">湯温(℃)</div><input type="text" id="f-tempC" inputmode="decimal" value="${esc(d.tempC)}" placeholder="88"></div>
+      <div><div class="f-label">湯量</div><input type="text" id="f-water" value="${esc(d.water)}" placeholder="12floz"></div>
+      <div><div class="f-label">バター(g)</div><input type="text" id="f-butterG" inputmode="decimal" value="${esc(d.butterG)}" placeholder="10"></div>
+      <div><div class="f-label">C8オイル(g)</div><input type="text" id="f-c8G" inputmode="decimal" value="${esc(d.c8G)}" placeholder="9"></div>
+      <div><div class="f-label">蒸らし</div><input type="text" id="f-bloom" value="${esc(d.bloom)}" placeholder="1:30"></div>
+      <div><div class="f-label">プレス</div><input type="text" id="f-press" value="${esc(d.press)}" placeholder="0:30"></div>
+    </div>
+    <div class="hint">蒸らし・プレスは「1:30」「90秒」「1分30秒」のどれでも。</div>
+
+    ${chartFieldsHTML(d, selColor)}
+
+    <div class="f-label">設計コンセプト(任意)</div>
+    <textarea id="f-concept" class="ta-s" placeholder="この一杯の狙い。トロワの言葉のまま貼ってよい">${esc(d.concept)}</textarea>
+
+    <div class="f-label">味わい(任意)</div>
+    <textarea id="f-flavor" class="ta-s" placeholder="豆のプロファイル、飲んだ印象">${esc(d.flavor)}</textarea>
+
+    <div class="f-label">材料の補足(任意)</div>
+    <textarea id="f-ings" class="ta-s" placeholder="シナモン ひとふり など、定型外のもの">${esc(d.ings)}</textarea>
+
+    <div class="f-label">手順の補足(任意)</div>
+    <textarea id="f-steps" class="ta-s" placeholder="定型外の手順があれば1行ずつ">${esc(d.steps)}</textarea>
+  `;
+
+  const genericFields = `
+    <div class="f-label">分量(任意)</div>
+    <input type="text" id="f-yield" value="${esc(d.yield)}" placeholder="例:1杯分 / 2人分">
+
+    ${coffee ? chartFieldsHTML(d, selColor) : ""}
+
+    <div class="f-label">材料</div>
+    <textarea id="f-ings" placeholder="バター 10g&#10;お湯 200ml">${esc(d.ings)}</textarea>
+    <div class="hint">1行にひとつ。分量も同じ行に。</div>
+
+    <div class="f-label">手順</div>
+    <textarea id="f-steps" placeholder="豆を18g挽く&#10;90℃のお湯で4分浸漬">${esc(d.steps)}</textarea>
+    <div class="hint">1行がひとつの手順になります。</div>
+  `;
+
+  $app.innerHTML = `
+    <button class="back" data-action="${editing ? "back-detail" : "back"}">← 戻る</button>
+    <div class="d-title" style="font-size:21px">${editing ? "レシピを編集" : "新しいレシピ"}</div>
+
+    <div class="f-label">料理名</div>
+    <input type="text" id="f-title" value="${esc(d.title)}" placeholder="${butter ? "例:ブラックムーン・ダークチェリーショコラ" : "例:ハニーバターコーヒー"}">
+    <div class="err" id="f-err" style="display:none">料理名を入れてください</div>
+
+    <div class="f-label">カテゴリ</div>
+    <div class="cat-select" id="f-cats">${cats}</div>
+
+    <div class="f-label">考案(任意)</div>
+    <input type="text" id="f-source" value="${esc(d.source)}" placeholder="例:トロワ / Trois / 自分">
+
+    ${butter ? butterFields : genericFields}
+
+    <div class="f-label">メモ(任意)</div>
+    <textarea id="f-memo" style="min-height:80px" placeholder="調整の記録、豆や気分のこと">${esc(d.memo)}</textarea>
+
+    <div class="d-actions">
+      <button class="btn" data-action="${editing ? "back-detail" : "back"}">キャンセル</button>
+      <button class="btn primary" data-action="save">保存する</button>
+    </div>
+  `;
+}
+
+async function renderData(){
+  const json = JSON.stringify({version:7, recipes: state.recipes}, null, 2);
+  $app.innerHTML = `
+    <button class="back" data-action="back">← 一覧へ</button>
+    <div class="d-title" style="font-size:21px">書き出し・読み込み</div>
+    <div class="eyebrow" style="margin-top:20px">バックアップ</div>
+    <div class="data-note">現在 <b>${state.recipes.length}件</b>。下の内容をコピーしてメモアプリなどに控えておくとバックアップになります。チャートも数値として全部含まれます。戻すときは、控えた内容をここに貼り付けて「読み込む」(追記・上書き方式で、既存は消えません)。<br><b>※新しい版のアプリに引っ越すときは、必ず旧版でここから全体をコピーし、新版に貼って読み込むこと。</b></div>
+    <textarea class="data-ta" id="data-ta">${esc(json)}</textarea>
+    <div class="d-actions" style="margin-top:14px">
+      <button class="btn" data-action="data-copy">全体をコピー</button>
+      <button class="btn primary" data-action="data-import">読み込む</button>
+    </div>
+    <button class="btn btn-wide" data-action="data-restore">ひとつ前の保存分から復元</button>
+    <div class="hint">保存のたびに直前の状態を控えています。うっかり消えたときはここから拾い直せます(復元は追記方式なので、今あるものは消えません)。</div>
+  `;
+}
+
+/* ================= タイマー・アラーム ================= */
+let activeTimer = null;
+let audioCtx = null;
+let wakeLock = null;
+const alarm = { on:false, int:null };
+
+async function lockScreen(){
+  try{
+    if(navigator.wakeLock && navigator.wakeLock.request){
+      wakeLock = await navigator.wakeLock.request("screen");
+    }
+  }catch(e){ wakeLock = null; }
+}
+function unlockScreen(){
+  try{ if(wakeLock) wakeLock.release(); }catch(e){}
+  wakeLock = null;
+}
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "visible" && activeTimer && !activeTimer.finished) lockScreen();
+});
+
+function ensureAudio(){
+  try{
+    if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === "suspended") audioCtx.resume();
+  }catch(e){ audioCtx = null; }
+}
+function chime(){
+  try{
+    if(!audioCtx) return;
+    const t0 = audioCtx.currentTime;
+    [[0, 1046], [0.28, 1318], [0.56, 1046]].forEach(([off, f]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "triangle"; o.frequency.value = f;
+      o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.001, t0 + off);
+      g.gain.exponentialRampToValueAtTime(0.5, t0 + off + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + off + 0.42);
+      o.start(t0 + off); o.stop(t0 + off + 0.45);
+    });
+  }catch(e){}
+}
+function buzz(){
+  try{ if(navigator.vibrate) navigator.vibrate([350, 120, 350, 120, 550]); }catch(e){}
+}
+function alarmStart(){
+  alarm.on = true;
+  let n = 0;
+  chime(); buzz();
+  const veil = document.getElementById("alarm-veil");
+  if(veil) veil.classList.add("on");
+  alarm.int = setInterval(() => {
+    n++;
+    if(n > 20){ alarmStop(); scheduleFinishRevert(); return; }
+    chime(); buzz();
+  }, 1500);
+}
+function alarmStop(){
+  if(!alarm.on) return;
+  alarm.on = false;
+  clearInterval(alarm.int); alarm.int = null;
+  try{ if(navigator.vibrate) navigator.vibrate(0); }catch(e){}
+  const veil = document.getElementById("alarm-veil");
+  if(veil) veil.classList.remove("on");
+}
+function scheduleFinishRevert(){
+  const t = activeTimer;
+  if(!t || !t.finished) return;
+  t.revert = setTimeout(() => {
+    const pill = document.querySelector(`.timer-pill[data-key="${t.key}"]`);
+    const v = document.getElementById("tval-" + t.key);
+    const g = document.getElementById("tgo-" + t.key);
+    if(pill) pill.classList.remove("finished");
+    if(v) v.textContent = fmtSec(t.sec);
+    if(g) g.textContent = "▶ 計る";
+    if(activeTimer === t){ activeTimer = null; unlockScreen(); }
+  }, 2000);
+}
+function stopTimer(){
+  alarmStop();
+  if(activeTimer){
+    clearInterval(activeTimer.int);
+    if(activeTimer.revert) clearTimeout(activeTimer.revert);
+    activeTimer = null;
+  }
+  unlockScreen();
+}
+function startTimer(key, sec, pill){
+  stopTimer();
+  document.querySelectorAll(".timer-pill").forEach(p => p.classList.remove("running","finished"));
+  const val = document.getElementById("tval-" + key);
+  const go  = document.getElementById("tgo-" + key);
+  if(!val || !go) return;
+  ensureAudio();
+  lockScreen();
+  pill.classList.add("running");
+  go.textContent = "タップで中止";
+  const end = Date.now() + sec * 1000;
+  const tick = () => {
+    const remain = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+    val.textContent = countdownFmt(remain);
+    if(remain <= 0){
+      clearInterval(activeTimer.int);
+      activeTimer.finished = true;
+      pill.classList.remove("running");
+      pill.classList.add("finished");
+      val.textContent = "できた";
+      go.textContent = "タップで止める";
+      alarmStart();
+    }
+  };
+  activeTimer = { key, sec, end, int: setInterval(tick, 250), finished:false, revert:null };
+  tick();
+}
+
+/* ================= 操作 ================= */
+let delArmed = false, delTimer = null;
+
+document.addEventListener("click", async (ev) => {
+  const el = ev.target.closest("[data-action]");
+
+  if(alarm.on){
+    alarmStop();
+    scheduleFinishRevert();
+    if(el && el.dataset.action === "timer") return;
+  }
+
+  if(!el) return;
+  const act = el.dataset.action;
+
+  if(act === "filter"){ state.filter = el.dataset.v; return render(); }
+  if(act === "open"){ state.currentId = el.dataset.id; state.view = "detail"; delArmed = false; window.scrollTo(0,0); return render(); }
+  if(act === "back"){ state.view = "list"; delArmed = false; return render(); }
+  if(act === "back-detail"){ state.view = "detail"; return render(); }
+  if(act === "new"){
+    state.editingId = null;
+    state.draft = draftFromRecipe(null);
+    state.view = "form"; window.scrollTo(0,0); return render();
+  }
+  if(act === "edit"){
+    state.editingId = state.currentId;
+    state.draft = draftFromRecipe(state.recipes.find(x => x.id === state.currentId));
+    state.view = "form"; window.scrollTo(0,0); return render();
+  }
+  if(act === "data"){ state.view = "data"; window.scrollTo(0,0); return render(); }
+
+  if(act === "f-cat"){
+    captureForm();
+    state.draft.category = el.dataset.v;
+    return renderForm();
+  }
+  if(act === "f-axes"){
+    captureForm();
+    const set = el.dataset.v === "tsujimoto" ? TSUJI : AXES;
+    for(let i = 0; i < 5; i++) state.draft["lb" + i] = set[i];
+    return renderForm();
+  }
+  if(act === "f-roast"){
+    const v = Number(el.dataset.v);
+    state.draft.roast = (state.draft.roast === v) ? null : v;
+    document.querySelectorAll(".roast-pick-dot").forEach(b =>
+      b.classList.toggle("on", Number(b.dataset.v) === state.draft.roast));
+    return;
+  }
+
+  if(act === "save"){
+    captureForm();
+    const d = state.draft;
+    const title = d.title.trim();
+    if(!title){ const e2 = document.getElementById("f-err"); if(e2) e2.style.display = "block"; return; }
+    const prev = state.editingId ? state.recipes.find(x => x.id === state.editingId) : null;
+    const butter = d.category === BUTTER;
+    const coffee = isCoffeeCat(d.category);
+    let chart;
+    if(coffee){
+      const vals = [0,1,2,3,4].map(i => parseAxisVal(d["ax" + i]));
+      const labels = [0,1,2,3,4].map(i => String(d["lb" + i] || "").trim() || AXES[i]);
+      const c = { vals, roast: d.roast || null };
+      if(labels.some((l, i) => l !== AXES[i])) c.labels = labels;
+      chart = (vals.some(v => v != null) || c.roast) ? c : undefined;
+    } else {
+      chart = prev ? prev.chart : undefined;
+    }
+    const rec = {
+      id: state.editingId || uid(),
+      title,
+      category: d.category,
+      yield: butter ? (prev ? (prev.yield||"") : "") : d.yield.trim(),
+      source: d.source.trim(),
+      ingredients: lines(d.ings),
+      steps: lines(d.steps),
+      memo: d.memo.trim(),
+      concept: butter ? d.concept.trim() : (prev ? (prev.concept||"") : ""),
+      flavor:  butter ? d.flavor.trim()  : (prev ? (prev.flavor||"")  : ""),
+      brew: butter ? {
+        beanG: d.beanG.trim(), grind: d.grind.trim(), tempC: d.tempC.trim(),
+        water: d.water.trim(), butterG: d.butterG.trim(), c8G: d.c8G.trim(),
+        bloomSec: parseTimeStr(d.bloom), pressSec: parseTimeStr(d.press),
+      } : (prev ? prev.brew : undefined),
+      chart,
+      updatedAt: Date.now(),
+    };
+    state.deletedIds.delete(rec.id);
+    const i = state.recipes.findIndex(x => x.id === rec.id);
+    if(i >= 0) state.recipes[i] = rec; else state.recipes.push(rec);
+    await persist();
+    state.currentId = rec.id; state.view = "detail";
+    delete state.checked[rec.id];
+    render(); toast("保存しました");
+    return;
+  }
+
+  /* --- 詳細画面 --- */
+  if(act === "timer"){
+    const key = el.dataset.key;
+    const sec = Number(el.dataset.sec);
+    if(activeTimer && activeTimer.key === key && !activeTimer.finished){
+      stopTimer();
+      el.classList.remove("running","finished");
+      const val = document.getElementById("tval-" + key);
+      const go  = document.getElementById("tgo-" + key);
+      if(val) val.textContent = fmtSec(sec);
+      if(go)  go.textContent = "▶ 計る";
+      return;
+    }
+    if(activeTimer){
+      const old = activeTimer.key;
+      const oldPill = document.querySelector(`.timer-pill[data-key="${old}"]`);
+      const oldSec = oldPill ? Number(oldPill.dataset.sec) : null;
+      stopTimer();
+      if(oldPill && oldSec != null){
+        oldPill.classList.remove("running","finished");
+        const v = document.getElementById("tval-" + old);
+        const g = document.getElementById("tgo-" + old);
+        if(v) v.textContent = fmtSec(oldSec);
+        if(g) g.textContent = "▶ 計る";
+      }
+    }
+    startTimer(key, sec, el);
+    return;
+  }
+  if(act === "ck-ing" || act === "ck-step"){
+    const r = state.recipes.find(x => x.id === state.currentId); if(!r) return;
+    const ck = state.checked[r.id];
+    const set = act === "ck-ing" ? ck.ing : ck.step;
+    const i = Number(el.dataset.i);
+    if(set.has(i)){ set.delete(i); el.classList.remove("done"); }
+    else { set.add(i); el.classList.add("done"); }
+    return;
+  }
+  if(act === "ck-reset"){
+    delete state.checked[state.currentId];
+    return render();
+  }
+  if(act === "md"){
+    const r = state.recipes.find(x => x.id === state.currentId); if(!r) return;
+    const ok = await copyText(toMarkdown(r));
+    toast(ok ? "Markdownをコピーしました" : "コピーできませんでした");
+    return;
+  }
+  if(act === "del"){
+    const btn = document.getElementById("delbtn");
+    if(!delArmed){
+      delArmed = true;
+      btn.textContent = "もう一度で削除";
+      btn.classList.add("danger-armed");
+      clearTimeout(delTimer);
+      delTimer = setTimeout(() => { delArmed = false;
+        const b2 = document.getElementById("delbtn");
+        if(b2){ b2.textContent = "削除"; b2.classList.remove("danger-armed"); }
+      }, 3000);
+      return;
+    }
+    clearTimeout(delTimer); delArmed = false;
+    const delId = state.currentId;
+    state.recipes = state.recipes.filter(x => x.id !== delId);
+    state.deletedIds.add(delId);
+    delete state.checked[delId];
+    await persist();
+    state.view = "list"; render(); toast("削除しました");
+    return;
+  }
+
+  /* --- データ入出力 --- */
+  if(act === "data-copy"){
+    const ok = await copyText(document.getElementById("data-ta").value);
+    toast(ok ? "コピーしました" : "コピーできませんでした");
+    return;
+  }
+  if(act === "data-restore"){
+    const { artifact, local } = await store.get(BAK);
+    const bak = artifact || local;
+    if(!bak){ toast("復元できる控えがまだありません"); return; }
+    try{
+      const d = JSON.parse(bak);
+      const arr = Array.isArray(d) ? d : (d && d.recipes);
+      if(!Array.isArray(arr)) throw new Error("形式が違います");
+      normalizeAll(arr);
+      const before = state.recipes.length;
+      state.deletedIds.clear();
+      state.recipes = mergeRecipes(arr.filter(x => x && typeof x.title === "string"), state.recipes);
+      const gained = state.recipes.length - before;
+      await persist();
+      state.view = "list"; render();
+      toast(gained > 0 ? `復元しました(+${gained}件)` : "追加で戻せるものはありませんでした");
+    }catch(e){
+      toast("控えを読めませんでした");
+    }
+    return;
+  }
+  if(act === "data-import"){
+    try{
+      const raw = document.getElementById("data-ta").value;
+      const d = JSON.parse(raw);
+      const arr = Array.isArray(d) ? d : d.recipes;
+      if(!Array.isArray(arr)) throw new Error("形式が違います");
+      let added = 0, updated = 0;
+      for(const r of arr){
+        if(!r || typeof r.title !== "string") continue;
+        const rec = {
+          id: r.id || uid(),
+          title: r.title,
+          category: CATS.some(c => c.name === r.category) ? r.category : "その他",
+          yield: r.yield || "", source: r.source || "",
+          ingredients: Array.isArray(r.ingredients) ? r.ingredients.map(String) : [],
+          steps: Array.isArray(r.steps) ? r.steps.map(String) : [],
+          memo: r.memo || "",
+          concept: r.concept || "",
+          flavor: r.flavor || "",
+          brew: (r.brew && typeof r.brew === "object") ? r.brew : undefined,
+          chart: normalizeChart(r.chart),
+          updatedAt: r.updatedAt || Date.now(),
+        };
+        state.deletedIds.delete(rec.id);
+        const i = state.recipes.findIndex(x => x.id === rec.id);
+        if(i >= 0){ state.recipes[i] = rec; updated++; } else { state.recipes.push(rec); added++; }
+      }
+      await persist();
+      state.view = "list"; render();
+      toast(`読み込みました(追加${added}・更新${updated})`);
+    }catch(e){
+      toast("読み込めませんでした。JSONの形を確認してください");
+    }
+    return;
+  }
+});
+
+/* ================= 起動 ================= */
+(async function init(){
+  $app.innerHTML = `<div class="empty"><span class="mark">◌</span>読み込んでいます…</div>`;
+  await load();
+  render();
+})();
+</script>
+</body>
+</html>
