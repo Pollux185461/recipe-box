@@ -1338,5 +1338,287 @@ document.addEventListener("click", async (ev) => {
   render();
 })();
 </script>
+<script>
+/* ===== トロワ自動バックアップ (GitHub) =====
+   記録が変わるたび、非公開リポジトリへ自動保存する。
+   鍵(トークン)はこの端末のブラウザ内にだけ保存される。 */
+(function () {
+  "use strict";
+  var CFG = {"app": "recipe-box", "file": "recipe-box.json", "primary": "recipe-box-v1", "keys": ["recipe-box-v1", "recipe-box-v1:bak", "trowa-voice-lines"], "anchor": ".eyebrow", "anchorText": "トロワの言葉", "observe": true};
+  var OWNER = "Pollux185461";
+  var TOKEN_KEY = "trowa_backup_token";
+  var REPO_KEY = "trowa_backup_repo";
+  var SHA_KEY = "trowa_backup_sha_" + CFG.app;
+  var LAST_KEY = "trowa_backup_last_" + CFG.app;
+  var DEBOUNCE = window.__TB_DEBOUNCE || 4000;
+  var timer = null, dirty = false, suppress = false, busy = false;
+
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function token() { return (lsGet(TOKEN_KEY) || "").trim(); }
+  function repo() { return (lsGet(REPO_KEY) || "app-backup").trim() || "app-backup"; }
+  function apiUrl() {
+    return "https://api.github.com/repos/" + OWNER + "/" + encodeURIComponent(repo()) +
+      "/contents/" + encodeURIComponent(CFG.file);
+  }
+  function b64encode(str) {
+    var bytes = new TextEncoder().encode(str), bin = "";
+    for (var i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(bin);
+  }
+  function b64decode(b64) {
+    var bin = atob(String(b64).replace(/\s/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function snapshot() {
+    var data = {};
+    CFG.keys.forEach(function (k) { data[k] = lsGet(k); });
+    return { app: CFG.app, savedAt: new Date().toISOString(), data: data };
+  }
+  function isEmptyData(raw) {
+    if (!raw) return true;
+    try {
+      var v = JSON.parse(raw);
+      if (Array.isArray(v)) return v.length === 0;
+      if (v && typeof v === "object") {
+        if (Array.isArray(v.recipes)) return v.recipes.length === 0;
+        return Object.keys(v).every(function (k) {
+          var x = v[k];
+          return x == null || (Array.isArray(x) && x.length === 0) ||
+            (typeof x === "object" && Object.keys(x).length === 0);
+        });
+      }
+      return false;
+    } catch (e) { return false; }
+  }
+  function headers() {
+    return {
+      "Authorization": "Bearer " + token(),
+      "Accept": "application/vnd.github+json",
+      "Content-Type": "application/json"
+    };
+  }
+  function setStatus(msg) {
+    var el = document.getElementById("tb-status");
+    if (el) el.textContent = msg;
+  }
+  function lastStatus() {
+    if (!token()) return "鍵が未設定だ。設定すると、記録のたびに自動で保存される。";
+    var last = lsGet(LAST_KEY);
+    return last ? "最終バックアップ：" + last : "鍵は設定済み。まだバックアップはない。";
+  }
+  function fmtTime(d) {
+    function p(n) { return (n < 10 ? "0" : "") + n; }
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function putBackup(sha, isRetry) {
+    var body = {
+      message: "backup: " + CFG.app + " " + new Date().toISOString(),
+      content: b64encode(JSON.stringify(snapshot(), null, 2))
+    };
+    if (sha) body.sha = sha;
+    return fetch(apiUrl(), {
+      method: "PUT", headers: headers(), body: JSON.stringify(body), keepalive: true
+    }).then(function (res) {
+      if (res.ok) return res.json();
+      if ((res.status === 409 || res.status === 422) && !isRetry) {
+        return fetch(apiUrl(), { headers: headers() }).then(function (r2) {
+          if (!r2.ok) throw new Error("http" + r2.status);
+          return r2.json();
+        }).then(function (cur) { return putBackup(cur.sha, true); });
+      }
+      throw new Error("http" + res.status);
+    });
+  }
+
+  function backupNow(manual) {
+    if (!token()) { if (manual) setStatus(lastStatus()); return Promise.resolve(false); }
+    if (busy) { dirty = true; return Promise.resolve(false); }
+    busy = true;
+    if (manual) setStatus("バックアップしている…");
+    return putBackup(lsGet(SHA_KEY) || null, false).then(function (json) {
+      busy = false; dirty = false;
+      if (json && json.content && json.content.sha) lsSet(SHA_KEY, json.content.sha);
+      lsSet(LAST_KEY, fmtTime(new Date()));
+      setStatus(lastStatus());
+      return true;
+    }).catch(function (e) {
+      busy = false;
+      var m = String(e && e.message || e);
+      if (m === "http401" || m === "http403") setStatus("鍵が合わないみたいだ。鍵を確認してくれ。");
+      else if (m === "http404") setStatus("保存先のリポジトリが見つからない。名前を確認してくれ。");
+      else setStatus("バックアップできなかった（通信）。次の記録の時にまた試す。");
+      return false;
+    });
+  }
+
+  function schedule() {
+    if (suppress || !token()) return;
+    dirty = true;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () { timer = null; backupNow(false); }, DEBOUNCE);
+  }
+
+  function fetchRemote() {
+    return fetch(apiUrl(), { headers: headers() }).then(function (res) {
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("http" + res.status);
+      return res.json();
+    }).then(function (json) {
+      if (!json) return null;
+      return { sha: json.sha, payload: JSON.parse(b64decode(json.content)) };
+    });
+  }
+
+  function applyRestore(remote) {
+    suppress = true;
+    try {
+      CFG.keys.forEach(function (k) {
+        var v = remote.payload && remote.payload.data ? remote.payload.data[k] : null;
+        try {
+          if (v == null) localStorage.removeItem(k);
+          else localStorage.setItem(k, v);
+        } catch (e) {}
+      });
+    } finally { suppress = false; }
+    if (remote.sha) lsSet(SHA_KEY, remote.sha);
+    dirty = false;
+  }
+
+  function restoreNow() {
+    if (!token()) { setStatus(lastStatus()); return; }
+    setStatus("GitHubから読み込んでいる…");
+    fetchRemote().then(function (remote) {
+      if (!remote) { setStatus("まだバックアップがない。"); return; }
+      applyRestore(remote);
+      setStatus("復元した。画面を読み直す。");
+      setTimeout(function () { location.reload(); }, 600);
+    }).catch(function (e) {
+      var m = String(e && e.message || e);
+      if (m === "http401" || m === "http403") setStatus("鍵が合わないみたいだ。鍵を確認してくれ。");
+      else setStatus("復元できなかった（通信）。");
+    });
+  }
+
+  /* 記録の変更を見張る */
+  var origSet = Storage.prototype.setItem;
+  var origRemove = Storage.prototype.removeItem;
+  Storage.prototype.setItem = function (k, v) {
+    origSet.call(this, k, v);
+    if (CFG.keys.indexOf(k) >= 0) schedule();
+  };
+  Storage.prototype.removeItem = function (k) {
+    origRemove.call(this, k);
+    if (CFG.keys.indexOf(k) >= 0) schedule();
+  };
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden" && dirty) backupNow(false);
+  });
+  window.addEventListener("pagehide", function () { if (dirty) backupNow(false); });
+
+  /* 記録が空で、GitHubに控えがあれば自動で戻す */
+  function maybeAutoRestore() {
+    if (!token()) return;
+    if (!isEmptyData(lsGet(CFG.primary))) return;
+    try {
+      if (sessionStorage.getItem("tb_restored_" + CFG.app)) return;
+    } catch (e) {}
+    fetchRemote().then(function (remote) {
+      if (!remote || !remote.payload || !remote.payload.data) return;
+      if (isEmptyData(remote.payload.data[CFG.primary])) return;
+      try { sessionStorage.setItem("tb_restored_" + CFG.app, "1"); } catch (e) {}
+      applyRestore(remote);
+      location.reload();
+    }).catch(function () {});
+  }
+
+  /* 設定UI */
+  function buildBlock() {
+    var wrap = document.createElement("div");
+    wrap.id = "tb-block";
+    wrap.style.cssText = "margin-top:18px;padding-top:14px;border-top:1px dashed rgba(120,130,135,.45);font-size:12px;line-height:1.7;";
+    wrap.innerHTML =
+      '<div style="font-weight:600;margin-bottom:4px;">自動バックアップ（GitHub）</div>' +
+      '<div style="opacity:.75;margin-bottom:8px;">記録が変わるたび、非公開リポジトリへ自動保存する。鍵はこの端末の中にだけ保存される。</div>' +
+      '<input id="tb-token" type="password" autocomplete="off" placeholder="鍵（トークン）を貼り付ける" ' +
+      'style="width:100%;box-sizing:border-box;padding:8px 10px;margin-bottom:6px;border:1px solid rgba(120,130,135,.5);border-radius:8px;background:transparent;color:inherit;font-size:12px;">' +
+      '<input id="tb-repo" type="text" autocomplete="off" placeholder="保存先リポジトリ名" ' +
+      'style="width:100%;box-sizing:border-box;padding:8px 10px;margin-bottom:8px;border:1px solid rgba(120,130,135,.5);border-radius:8px;background:transparent;color:inherit;font-size:12px;">' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+      '<button id="tb-save" type="button" style="padding:8px 14px;border:1px solid rgba(120,130,135,.5);border-radius:8px;background:transparent;color:inherit;font-size:12px;cursor:pointer;">鍵を保存して今すぐバックアップ</button>' +
+      '<button id="tb-restore" type="button" style="padding:8px 14px;border:1px solid rgba(120,130,135,.5);border-radius:8px;background:transparent;color:inherit;font-size:12px;cursor:pointer;">GitHubから復元</button>' +
+      '</div>' +
+      '<div id="tb-status" style="margin-top:8px;opacity:.8;"></div>';
+    return wrap;
+  }
+  function wireBlock() {
+    var t = document.getElementById("tb-token");
+    var r = document.getElementById("tb-repo");
+    if (!t || t.dataset.tbWired) return;
+    t.dataset.tbWired = "1";
+    t.value = token();
+    r.value = repo();
+    setStatus(lastStatus());
+    document.getElementById("tb-save").addEventListener("click", function () {
+      lsSet(TOKEN_KEY, t.value.trim());
+      lsSet(REPO_KEY, r.value.trim() || "app-backup");
+      try { sessionStorage.removeItem("tb_restored_" + CFG.app); } catch (e) {}
+      if (isEmptyData(lsGet(CFG.primary))) {
+        /* 空のまま上書きしない。まず控えがあれば戻す */
+        fetchRemote().then(function (remote) {
+          if (remote && remote.payload && remote.payload.data &&
+              !isEmptyData(remote.payload.data[CFG.primary])) {
+            applyRestore(remote);
+            setStatus("控えがあったから復元した。画面を読み直す。");
+            setTimeout(function () { location.reload(); }, 600);
+          } else {
+            backupNow(true);
+          }
+        }).catch(function () { backupNow(true); });
+      } else {
+        backupNow(true);
+      }
+    });
+    document.getElementById("tb-restore").addEventListener("click", function () {
+      if (confirm("GitHubの控えで、今の記録を上書きする。いいか？")) restoreNow();
+    });
+  }
+  function insertBlock() {
+    if (document.getElementById("tb-block")) { wireBlock(); return true; }
+    var anchor = null;
+    if (CFG.anchorText) {
+      var els = document.querySelectorAll(CFG.anchor || "*");
+      for (var i = 0; i < els.length; i++) {
+        if (els[i].textContent && els[i].textContent.indexOf(CFG.anchorText) >= 0) { anchor = els[i]; break; }
+      }
+      if (!anchor) return false;
+      anchor.parentNode.insertBefore(buildBlock(), anchor);
+    } else {
+      anchor = CFG.anchor && document.querySelector(CFG.anchor);
+      if (!anchor) return false;
+      if (CFG.insert === "append") anchor.appendChild(buildBlock());
+      else anchor.parentNode.insertBefore(buildBlock(), anchor.nextSibling);
+    }
+    wireBlock();
+    return true;
+  }
+  function init() {
+    insertBlock();
+    if (CFG.observe) {
+      var obs = new MutationObserver(function () { insertBlock(); });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+    maybeAutoRestore();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+
+</script>
 </body>
 </html>
