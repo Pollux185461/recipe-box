@@ -789,9 +789,9 @@ function draftFromRecipe(r){
     memo: r ? (r.memo||"") : "",
     concept: r ? (r.concept||"") : "",
     flavor: r ? (r.flavor||"") : "",
-    beanG: b.beanG||"", grind: b.grind||"", tempC: b.tempC||"",
-    water: (r ? (b.water||"") : "12floz"),
-    butterG: b.butterG||"", c8G: b.c8G||"",
+    beanG: b.beanG || (r ? "" : "20"), grind: b.grind||"", tempC: b.tempC||"",
+    water: (r ? (b.water||"") : ""),
+    butterG: b.butterG||"", c8G: b.c8G || (r ? "" : "7"),
     bloom: secToInput(b.bloomSec ?? null),
     press: secToInput(b.pressSec ?? null),
     roast: ch ? (ch.roast || null) : null,
@@ -856,12 +856,12 @@ function renderForm(){
 
   const butterFields = `
     <div class="f-grid">
-      <div><div class="f-label">豆の量(g)</div><input type="text" id="f-beanG" inputmode="decimal" value="${esc(d.beanG)}" placeholder="22"></div>
+      <div><div class="f-label">豆の量(g)</div><input type="text" id="f-beanG" inputmode="decimal" value="${esc(d.beanG)}" placeholder="20"></div>
       <div><div class="f-label">挽き目</div><input type="text" id="f-grind" inputmode="decimal" value="${esc(d.grind)}" placeholder="41"></div>
       <div><div class="f-label">湯温(℃)</div><input type="text" id="f-tempC" inputmode="decimal" value="${esc(d.tempC)}" placeholder="88"></div>
-      <div><div class="f-label">湯量</div><input type="text" id="f-water" value="${esc(d.water)}" placeholder="12floz"></div>
+      <div><div class="f-label">湯量</div><input type="text" id="f-water" value="${esc(d.water)}"></div>
       <div><div class="f-label">バター(g)</div><input type="text" id="f-butterG" inputmode="decimal" value="${esc(d.butterG)}" placeholder="10"></div>
-      <div><div class="f-label">C8オイル(g)</div><input type="text" id="f-c8G" inputmode="decimal" value="${esc(d.c8G)}" placeholder="9"></div>
+      <div><div class="f-label">C8オイル(g)</div><input type="text" id="f-c8G" inputmode="decimal" value="${esc(d.c8G)}" placeholder="7"></div>
       <div><div class="f-label">蒸らし</div><input type="text" id="f-bloom" value="${esc(d.bloom)}" placeholder="1:30"></div>
       <div><div class="f-label">プレス</div><input type="text" id="f-press" value="${esc(d.press)}" placeholder="0:30"></div>
     </div>
@@ -878,8 +878,6 @@ function renderForm(){
     <div class="f-label">材料の補足(任意)</div>
     <textarea id="f-ings" class="ta-s" placeholder="シナモン ひとふり など、定型外のもの">${esc(d.ings)}</textarea>
 
-    <div class="f-label">手順の補足(任意)</div>
-    <textarea id="f-steps" class="ta-s" placeholder="定型外の手順があれば1行ずつ">${esc(d.steps)}</textarea>
   `;
 
   const genericFields = `
@@ -909,7 +907,7 @@ function renderForm(){
     <div class="cat-select" id="f-cats">${cats}</div>
 
     <div class="f-label">考案(任意)</div>
-    <input type="text" id="f-source" value="${esc(d.source)}" placeholder="例:トロワ / Trois / 自分">
+    <input type="text" id="f-source" value="${esc(d.source)}">
 
     ${butter ? butterFields : genericFields}
 
