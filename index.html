@@ -322,6 +322,18 @@
     padding:11px 14px;font-size:16px;color:var(--ink);font-family:var(--sans);outline:none;
   }
   .k-sheet input[type=date]:focus{border-color:var(--accent)}
+  .k-exp{display:inline-block;margin-left:8px;font-size:12px;color:var(--ink-soft);white-space:nowrap}
+  .k-due{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:4px 0}
+  .k-due-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 16px;border-bottom:1px solid #EEF2F4;font-size:14.5px}
+  .k-due-row:last-child{border-bottom:none}
+  .k-due-name{flex:1;min-width:0}
+  .k-due-when{flex:0 0 auto;font-size:12.5px;color:var(--ink-soft)}
+  .k-exp.k-past,.k-due-when.k-past{color:var(--danger);font-weight:600}
+  .k-exp.k-soon,.k-due-when.k-soon{color:var(--accent-deep);font-weight:600}
+  .k-kind{
+    flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:13px;
+    padding:11px 10px;font-size:15px;color:var(--ink);font-family:var(--sans);outline:none;
+  }
   .k-today{
     flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--accent-deep);
     border-radius:999px;padding:9px 14px;font-size:13px;cursor:pointer;font-family:var(--sans);
@@ -1075,6 +1087,18 @@ const kIsSep = t => /^[\s|:\-]+$/.test(String(t).trim());
 const kCells = t => String(t).trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(s => s.trim());
 const kEditable = section => !!section && !/決まり/.test(section);
 const kDateHead = h => /日|目安|期限/.test(h);
+const kDueHead = h => /目安|期限/.test(h);
+/* 箇条書きの期限は「- 天ぷら粉（賞味期限 2027-03-01）」の形で、ものの後ろに書く */
+const K_EXP_RE = /（(賞味期限|消費期限)\s*(\d{4}-\d{2}-\d{2})）\s*$/;
+function kSplitExp(text){
+  const m = String(text).match(K_EXP_RE);
+  return m ? { name: text.slice(0, m.index).trim(), kind: m[1], date: m[2] } : { name: String(text).trim(), kind: "", date: "" };
+}
+/* 表の「目安」欄は「賞味期限 2026-12-18」「消費期限 2026-12-18」か、日付だけ */
+function kSplitCellDate(v){
+  const m = String(v || "").trim().match(/^(?:(賞味期限|消費期限)\s*)?(\d{4}-\d{2}-\d{2})?$/);
+  return m ? { kind: m[1] || "", date: m[2] || "", pure: true } : { kind: "", date: "", pure: false };
+}
 
 function kSectionOf(L, idx){
   for(let j = idx; j >= 0; j--){ const h = kHeading(L[j]); if(h) return h.text; }
@@ -1169,8 +1193,8 @@ function kitchenTable(rows, opt){
       const v = c[i] || "";
       if(!v || v === "—" || v === "-") return;
       if(/メモ/.test(h)){ memo.push(kitchenInline(v)); return; }
-      const cls = /目安|期限/.test(h) ? kitchenDateClass(v) : "";
-      const label = /場所/.test(h) ? "" : esc(h) + " ";
+      const cls = kDueHead(h) ? kitchenDateClass(v) : "";
+      const label = (/場所/.test(h) || /^(賞味期限|消費期限)/.test(v)) ? "" : esc(h) + " ";
       meta.push(`<span class="${cls}">${label}${kitchenInline(v)}</span>`);
     });
     const on = opt.marked.has(r.t);
@@ -1191,6 +1215,7 @@ function kitchenMd(md, opt){
   const out = [];
   let para = [];
   let section = "", sectionLevel = 0, sectionHadBlock = false;
+  let dueDone = false;
   const flush = () => { if(para.length){ out.push(`<p class="k-p">${para.map(kitchenInline).join("<br>")}</p>`); para = []; } };
   const closeSection = () => {
     /* 中身が空になった段にも、足す口を残す */
@@ -1210,7 +1235,11 @@ function kitchenMd(md, opt){
       i++; continue;
     }
     const sub = { edit: opt.edit && kEditable(section) && sectionLevel > 1, marked: opt.marked };
-    if(kIsHr(t)){ flush(); out.push(`<hr class="k-hr">`); i++; continue; }
+    if(kIsHr(t)){
+      flush(); out.push(`<hr class="k-hr">`);
+      if(opt.dueHTML && !dueDone){ out.push(opt.dueHTML); dueDone = true; }
+      i++; continue;
+    }
     if(kIsTable(t)){
       flush();
       const rows = [];
@@ -1226,7 +1255,9 @@ function kitchenMd(md, opt){
       while(i < L.length && kIsList(L[i])){ items.push({ t: L[i].trim(), idx: i }); i++; }
       out.push(`<ul class="k-list">${items.map(x => {
         const on = sub.marked.has(x.t);
-        return `<li class="${on ? "k-del" : ""}"><span class="k-t">${kitchenInline(x.t.replace(/^[-*]\s+/, ""))}</span>${sub.edit ? kitchenTools(x.idx, on) : ""}</li>`;
+        const e = kSplitExp(x.t.replace(/^[-*]\s+/, ""));
+        const exp = e.date ? `<span class="k-exp ${kitchenDateClass(e.date)}">${esc(e.kind)} ${esc(e.date)}</span>` : "";
+        return `<li class="${on ? "k-del" : ""}"><span class="k-t">${kitchenInline(e.name)}${exp}</span>${sub.edit ? kitchenTools(x.idx, on) : ""}</li>`;
       }).join("")}</ul>`);
       if(sub.edit) out.push(kitchenAddBtn(section, "list"));
       sectionHadBlock = true;
@@ -1236,6 +1267,7 @@ function kitchenMd(md, opt){
     i++;
   }
   flush(); closeSection();
+  if(opt.dueHTML && !dueDone) out.unshift(opt.dueHTML);
   return out.join("\n");
 }
 function kitchenStamp(ts){
@@ -1255,29 +1287,77 @@ const KITCHEN_MSG = {
   busy:    "ちょうど同じ時に、棚が何度も書き換えられていた。直したところは残してある。少し待って、もう一度「保存」を押してくれ。",
 };
 
-/* ---------- 足す・書き直すの小さな紙 ---------- */
+/* ---------- 期限が近いもの（棚全体から集める） ---------- */
+function kitchenDueList(md){
+  const L = kLines(md);
+  const out = [];
+  let head = null;
+  L.forEach((l, idx) => {
+    const t = l.trim();
+    if(kIsTable(t)){
+      if(idx === 0 || !kIsTable(L[idx - 1])){ head = kCells(t); return; }
+      if(kIsSep(t) || !head) return;
+      const c = kCells(t);
+      head.forEach((h, i) => {
+        if(!kDueHead(h)) return;
+        const m = String(c[i] || "").match(/(賞味期限|消費期限)?\s*(\d{4}-\d{2}-\d{2})/);
+        if(m) out.push({ name: c[0], kind: m[1] || "目安", date: m[2] });
+      });
+      return;
+    }
+    head = null;
+    if(kIsList(t)){
+      const e = kSplitExp(t.replace(/^[-*]\s+/, ""));
+      if(e.date) out.push({ name: e.name, kind: e.kind, date: e.date });
+    }
+  });
+  return out;
+}
+function kitchenDueHTML(md){
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  const items = kitchenDueList(md).map(x => {
+    const m = x.date.match(/(\d{4})-(\d{2})-(\d{2})/);
+    const diff = Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - t0) / 86400000);
+    return Object.assign({ diff }, x);
+  }).filter(x => x.diff <= 7).sort((a, b) => a.diff - b.diff);
+  if(!items.length) return "";
+  return `<div class="eyebrow">期限が近いもの</div>
+    <div class="k-due">${items.map(x => {
+      const note = x.diff < 0 ? "過ぎた" : x.diff === 0 ? "今日" : "あと" + x.diff + "日";
+      return `<div class="k-due-row"><span class="k-due-name">${kitchenInline(x.name)}</span>
+        <span class="k-due-when ${kitchenDateClass(x.date)}">${esc(x.kind)} ${esc(x.date)}（${note}）</span></div>`;
+    }).join("")}</div>`;
+}
+
+/* ---------- 足す・書き直すの小さな紙 ----------
+   sheet = { mode, kind:"list"|"table", section, orig, head:[], values:[], kinds:[], places:[], err }
+   kinds[i] が null でない欄は「種類 ＋ 日付」で書く（賞味期限・消費期限・目安） */
+function kitchenKindSelect(i, cur, withPlain){
+  const opts = (withPlain ? ["目安", "賞味期限", "消費期限"] : ["賞味期限", "消費期限"])
+    .map(k => `<option value="${k}" ${k === cur ? "selected" : ""}>${k}</option>`).join("");
+  return `<select class="k-kind" id="k-k-${i}">${opts}</select>`;
+}
 function kitchenSheetHTML(){
   const s = kitchen.sheet;
   if(!s) return "";
   const title = s.mode === "add" ? `「${esc(s.section)}」に足す` : "書き直す";
-  let fields = "";
-  if(s.kind === "table"){
-    fields = s.head.map((h, i) => {
-      const v = s.values[i] || "";
-      const pureDate = !v || /^\d{4}-\d{2}-\d{2}$/.test(v);
-      if(kDateHead(h) && pureDate){
-        return `<div class="f-label">${esc(h)}</div>
-          <div class="k-date-row"><input type="date" id="k-f-${i}" value="${esc(v)}">
-          <button class="k-today" data-action="k-today" data-i="${i}">今日</button></div>`;
-      }
-      const list = /場所/.test(h) ? ` list="k-dl-${i}"` : "";
-      const dl = /場所/.test(h) ? `<datalist id="k-dl-${i}">${s.places.map(p => `<option value="${esc(p)}">`).join("")}</datalist>` : "";
-      return `<div class="f-label">${esc(h)}${i === 0 ? "" : "（なくてもいい）"}</div>
-        <input type="text" id="k-f-${i}" value="${esc(v === "—" ? "" : v)}"${list} autocomplete="off">${dl}`;
-    }).join("");
-  }else{
-    fields = `<div class="f-label">もの</div><input type="text" id="k-f-0" value="${esc(s.values[0] || "")}" autocomplete="off">`;
-  }
+  const fields = s.head.map((h, i) => {
+    const v = s.values[i] || "";
+    const opt = i === 0 ? "" : "（なくてもいい）";
+    if(s.kinds[i] != null){
+      return `<div class="f-label">${esc(h)}${opt}</div>
+        <div class="k-date-row">${kitchenKindSelect(i, s.kinds[i], s.kind === "table")}<input type="date" id="k-f-${i}" value="${esc(v)}"></div>`;
+    }
+    if(s.kind === "table" && kDateHead(h) && (!v || /^\d{4}-\d{2}-\d{2}$/.test(v))){
+      return `<div class="f-label">${esc(h)}${opt}</div>
+        <div class="k-date-row"><input type="date" id="k-f-${i}" value="${esc(v)}">
+        <button class="k-today" data-action="k-today" data-i="${i}">今日</button></div>`;
+    }
+    const list = /場所/.test(h) ? ` list="k-dl-${i}"` : "";
+    const dl = /場所/.test(h) ? `<datalist id="k-dl-${i}">${s.places.map(p => `<option value="${esc(p)}">`).join("")}</datalist>` : "";
+    return `<div class="f-label">${esc(h)}${opt}</div>
+      <input type="text" id="k-f-${i}" value="${esc(v === "—" ? "" : v)}"${list} autocomplete="off">${dl}`;
+  }).join("");
   return `<div class="k-veil" data-action="k-sheet-cancel"></div>
     <div class="k-sheet" role="dialog" aria-label="${title}">
       <div class="k-sheet-title">${title}</div>
@@ -1297,9 +1377,15 @@ function kitchenPlaces(L, head){
 }
 function kitchenOpenAdd(section, kind){
   const L = kLines(kitchen.work);
-  const head = kind === "table" ? (kTableHeadOfSection(L, section) || ["もの"]) : ["もの"];
-  const values = head.map(h => /入れた日/.test(h) ? kitchenToday() : "");
-  kitchen.sheet = { mode:"add", kind, section, head, values, places: kitchenPlaces(L, head), err:"" };
+  let head, values, kinds;
+  if(kind === "table"){
+    head = kTableHeadOfSection(L, section) || ["もの"];
+    values = head.map(h => /入れた日/.test(h) ? kitchenToday() : "");
+    kinds = head.map(h => kDueHead(h) ? "賞味期限" : null);
+  }else{
+    head = ["もの", "期限"]; values = ["", ""]; kinds = [null, "賞味期限"];
+  }
+  kitchen.sheet = { mode:"add", kind, section, head, values, kinds, places: kitchenPlaces(L, head), err:"" };
   drawKitchen();
   const f = document.getElementById("k-f-0"); if(f) f.focus();
 }
@@ -1310,10 +1396,20 @@ function kitchenOpenEdit(idx){
   const section = kSectionOf(L, idx);
   if(kIsTable(t)){
     const head = kTableHeadOf(L, idx);
-    const vals = kCells(t);
-    kitchen.sheet = { mode:"edit", kind:"table", section, orig:t, head, values: head.map((_, i) => vals[i] || ""), places: kitchenPlaces(L, head), err:"" };
+    const cells = kCells(t);
+    const values = [], kinds = [];
+    head.forEach((h, i) => {
+      const v = cells[i] || "";
+      if(kDueHead(h)){
+        const sp = kSplitCellDate(v === "—" ? "" : v);
+        if(sp.pure){ values.push(sp.date); kinds.push(sp.kind || "目安"); return; }
+      }
+      values.push(v); kinds.push(null);
+    });
+    kitchen.sheet = { mode:"edit", kind:"table", section, orig:t, head, values, kinds, places: kitchenPlaces(L, head), err:"" };
   }else{
-    kitchen.sheet = { mode:"edit", kind:"list", section, orig:t, head:["もの"], values:[t.replace(/^[-*]\s+/, "")], places:[], err:"" };
+    const e = kSplitExp(t.replace(/^[-*]\s+/, ""));
+    kitchen.sheet = { mode:"edit", kind:"list", section, orig:t, head:["もの", "期限"], values:[e.name, e.date], kinds:[null, e.kind || "賞味期限"], places:[], err:"" };
   }
   drawKitchen();
 }
@@ -1321,11 +1417,13 @@ function kitchenSheetOk(){
   const s = kitchen.sheet;
   if(!s) return;
   const clean = v => String(v || "").replace(/\|/g, "／").replace(/\s+/g, " ").trim();
-  const vals = s.head.map((_, i) => { const el = document.getElementById("k-f-" + i); return clean(el ? el.value : ""); });
-  if(!vals[0]){ s.err = "いちばん上の欄は、空にできない。"; s.values = vals; return drawKitchen(); }
+  const raw = s.head.map((_, i) => { const el = document.getElementById("k-f-" + i); return clean(el ? el.value : ""); });
+  const kinds = s.head.map((_, i) => { const el = document.getElementById("k-k-" + i); return el ? el.value : null; });
+  const vals = raw.map((v, i) => (kinds[i] && v) ? (kinds[i] === "目安" ? v : kinds[i] + " " + v) : v);
+  if(!vals[0]){ s.err = "いちばん上の欄は、空にできない。"; s.values = raw; s.kinds = kinds; return drawKitchen(); }
   const line = s.kind === "table"
     ? "| " + vals.map((v, i) => i === 0 ? v : (v || "—")).join(" | ") + " |"
-    : "- " + vals[0];
+    : "- " + vals[0] + (vals[1] ? "（" + vals[1] + "）" : "");
   if(s.mode === "add"){
     kitchen.ops.push({ type:"add", section: s.section, line, kind: s.kind });
     kitchen.work = kitchenInsert(kLines(kitchen.work), s.section, line, s.kind).join("\n");
@@ -1351,7 +1449,7 @@ function drawKitchen(){
   const src = kitchen.edit ? kitchen.work : kitchen.md;
   let body;
   if(src){
-    body = kitchenMd(src, { edit: kitchen.edit, marked: kitchen.marked }) +
+    body = kitchenMd(src, { edit: kitchen.edit, marked: kitchen.marked, dueHTML: kitchen.edit ? "" : kitchenDueHTML(src) }) +
       (kitchen.edit ? "" : `<div class="k-meta">${kitchen.loading ? "前に開いた時の棚。いま、新しい方を取りに行っている…" : kitchenStamp(kitchen.at) + " に取ってきた棚"}</div>`);
   }else{
     body = kitchen.loading ? `<div class="empty"><span class="mark">◌</span>棚を取りに行っている…</div>` : "";
