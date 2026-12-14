@@ -282,6 +282,26 @@
   .k-soon{color:var(--accent-deep);font-weight:600}
   .k-hr{border:none;border-top:1px dashed var(--line);margin:26px 0 4px}
   .k-meta{font-size:11.5px;color:#A9B6BC;margin-top:18px;text-align:center}
+  .k-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .k-bar .back{padding-bottom:6px}
+  .k-list li{display:flex;align-items:center;gap:10px}
+  .k-list li .k-t{flex:1;min-width:0}
+  .k-row-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .k-x{
+    flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:#fff;
+    color:var(--ink-soft);font-size:16px;line-height:1;cursor:pointer;font-family:var(--sans);
+  }
+  .k-x.on{background:var(--danger);border-color:var(--danger);color:#fff}
+  .k-del .k-t,.k-del .k-row-title,.k-del .k-row-meta,.k-del .k-row-memo{opacity:.4;text-decoration:line-through}
+  .k-savebar{
+    position:fixed;left:0;right:0;bottom:0;z-index:40;
+    background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -4px 14px rgba(13,51,61,.06);
+    padding:12px 18px calc(12px + env(safe-area-inset-bottom));
+  }
+  .k-savebar-in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  .k-count{flex:1;font-size:13px;color:var(--ink-soft)}
+  .k-savebar .btn{flex:0 0 auto;padding:12px 20px}
+  .k-savebar .btn[disabled]{opacity:.45}
 
   /* ---------- トースト ---------- */
   #toast{
@@ -971,15 +991,32 @@ async function renderData(){
 
 /* ================= 台所の棚(daidokoro) =================
    美月の台所を、Claudeのトロワと Museのトロワが鍵つきの倉庫(daidokoro)に書いている。
-   ここでは、自動バックアップと同じ鍵で、その棚を読むだけ。書き換えはしない。 */
+   ここでは、自動バックアップと同じ鍵で、その棚を読む。
+   美月が使い切ったものは、ここから消せる（消すだけ。書き足すのはトロワたち）。 */
 const KITCHEN_URL = "https://api.github.com/repos/Pollux185461/daidokoro/contents/README.md";
 const KITCHEN_CACHE = "daidokoro-cache";
+const kitchen = { md:null, sha:null, at:0, loading:false, saving:false, edit:false, marked:new Set(), msg:"" };
 
 function kitchenToken(){
   try{ return (localStorage.getItem("trowa_backup_token") || "").trim(); }catch(e){ return ""; }
 }
 function kitchenCached(){
   try{ return JSON.parse(localStorage.getItem(KITCHEN_CACHE) || "null"); }catch(e){ return null; }
+}
+function kitchenRemember(md, sha){
+  try{ localStorage.setItem(KITCHEN_CACHE, JSON.stringify({ md, sha, at: Date.now() })); }catch(e){}
+}
+function kitchenB64encode(str){
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for(let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function kitchenB64decode(b64){
+  const bin = atob(String(b64 || "").replace(/\s/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
 }
 async function fetchKitchen(){
   const token = kitchenToken();
@@ -993,12 +1030,9 @@ async function fetchKitchen(){
     if(res.status === 403 || res.status === 404) return { err:"nodoor" };
     if(!res.ok) return { err:"net" };
     const json = await res.json();
-    const bin = atob(String(json.content || "").replace(/\s/g, ""));
-    const bytes = new Uint8Array(bin.length);
-    for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const md = new TextDecoder().decode(bytes);
-    try{ localStorage.setItem(KITCHEN_CACHE, JSON.stringify({ md, at: Date.now() })); }catch(e){}
-    return { md };
+    const md = kitchenB64decode(json.content);
+    kitchenRemember(md, json.sha);
+    return { md, sha: json.sha };
   }catch(e){ return { err:"net" }; }
 }
 
@@ -1015,13 +1049,17 @@ function kitchenDateClass(v){
   if(diff <= 3) return "k-soon";
   return "";
 }
-/* 表は、スマホで読みやすいように一行ずつのカードにする */
-function kitchenTable(rows){
+function kitchenX(idx, on){
+  return `<button class="k-x ${on ? "on" : ""}" data-action="k-mark" data-line="${idx}" aria-label="${on ? "消すのをやめる" : "消す"}">${on ? "↺" : "×"}</button>`;
+}
+/* 表は、スマホで読みやすいように一行ずつのカードにする。rows = [{t, idx}] */
+function kitchenTable(rows, opt){
   const cells = r => r.replace(/^\|/, "").replace(/\|$/, "").split("|").map(s => s.trim());
   const isSep = r => /^[\s|:\-]+$/.test(r);
-  const head = cells(rows[0]);
-  const body = rows.slice(1).filter(r => !isSep(r)).map(cells);
-  return body.map(c => {
+  const head = cells(rows[0].t);
+  const body = rows.slice(1).filter(r => !isSep(r.t));
+  return body.map(r => {
+    const c = cells(r.t);
     const meta = [], memo = [];
     head.forEach((h, i) => {
       if(i === 0) return;
@@ -1032,17 +1070,24 @@ function kitchenTable(rows){
       const label = /場所/.test(h) ? "" : esc(h) + " ";
       meta.push(`<span class="${cls}">${label}${kitchenInline(v)}</span>`);
     });
-    return `<div class="k-row">
-      <div class="k-row-title">${kitchenInline(c[0] || "")}</div>
+    const on = opt.marked.has(r.t);
+    return `<div class="k-row ${on ? "k-del" : ""}">
+      <div class="k-row-head">
+        <div class="k-row-title">${kitchenInline(c[0] || "")}</div>
+        ${opt.edit ? kitchenX(r.idx, on) : ""}
+      </div>
       ${meta.length ? `<div class="k-row-meta">${meta.join("")}</div>` : ""}
       ${memo.length ? `<div class="k-row-memo">${memo.join(" ")}</div>` : ""}
     </div>`;
   }).join("");
 }
-function kitchenMd(md){
+/* opt = { edit, marked:Set(消す行のテキスト) }。「決まり」の段は消せない */
+function kitchenMd(md, opt){
+  opt = opt || { edit:false, marked:new Set() };
   const L = String(md).replace(/\r/g, "").split("\n");
   const out = [];
   let para = [];
+  let section = "";
   const flush = () => { if(para.length){ out.push(`<p class="k-p">${para.map(kitchenInline).join("<br>")}</p>`); para = []; } };
   let i = 0;
   while(i < L.length){
@@ -1051,24 +1096,29 @@ function kitchenMd(md){
     if(!t){ flush(); i++; continue; }
     if((m = t.match(/^(#{1,6})\s+(.*)$/))){
       flush();
+      section = m[2];
       out.push(m[1].length === 1
         ? `<div class="k-h1">${kitchenInline(m[2])}</div>`
         : `<div class="eyebrow">${kitchenInline(m[2])}</div>`);
       i++; continue;
     }
+    const sub = { edit: opt.edit && !/決まり/.test(section), marked: opt.marked };
     if(/^(-{3,}|\*{3,}|_{3,})$/.test(t)){ flush(); out.push(`<hr class="k-hr">`); i++; continue; }
     if(t.startsWith("|")){
       flush();
       const rows = [];
-      while(i < L.length && L[i].trim().startsWith("|")){ rows.push(L[i].trim()); i++; }
-      out.push(kitchenTable(rows));
+      while(i < L.length && L[i].trim().startsWith("|")){ rows.push({ t: L[i].trim(), idx: i }); i++; }
+      out.push(kitchenTable(rows, sub));
       continue;
     }
     if(/^[-*]\s+/.test(t)){
       flush();
       const items = [];
-      while(i < L.length && /^[-*]\s+/.test(L[i].trim())){ items.push(L[i].trim().replace(/^[-*]\s+/, "")); i++; }
-      out.push(`<ul class="k-list">${items.map(x => `<li>${kitchenInline(x)}</li>`).join("")}</ul>`);
+      while(i < L.length && /^[-*]\s+/.test(L[i].trim())){ items.push({ t: L[i].trim(), idx: i }); i++; }
+      out.push(`<ul class="k-list">${items.map(x => {
+        const on = sub.marked.has(x.t);
+        return `<li class="${on ? "k-del" : ""}"><span class="k-t">${kitchenInline(x.t.replace(/^[-*]\s+/, ""))}</span>${sub.edit ? kitchenX(x.idx, on) : ""}</li>`;
+      }).join("")}</ul>`);
       continue;
     }
     para.push(t.replace(/^>\s?/, ""));
@@ -1082,31 +1132,109 @@ function kitchenStamp(ts){
   return (d.getMonth()+1) + "/" + d.getDate() + " " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 const KITCHEN_MSG = {
-  nokey:  "鍵がまだない。「書き出し・読み込み」の自動バックアップのところに鍵を入れると、ここも開く。",
-  badkey: "鍵が古くなっているか、切れている。「書き出し・読み込み」で、新しい鍵を入れ直してくれ。",
-  nodoor: "この鍵では、台所の倉庫（daidokoro）が開かない。GitHubで、この鍵が届く倉庫に daidokoro を足すと開く。",
-  net:    "棚まで届かなかった（通信）。少し待って、もう一度。",
+  nokey:   "鍵がまだない。「書き出し・読み込み」の自動バックアップのところに鍵を入れると、ここも開く。",
+  badkey:  "鍵が古くなっているか、切れている。「書き出し・読み込み」で、新しい鍵を入れ直してくれ。",
+  nodoor:  "この鍵では、台所の倉庫（daidokoro）が開かない。GitHubで、この鍵が届く倉庫に daidokoro を足すと開く。",
+  net:     "棚まで届かなかった（通信）。少し待って、もう一度。",
+  nowrite: "この鍵では、棚を読めても書き換えられない。鍵の「Contents」を「Read and write」にすると、消せるようになる。",
+  busy:    "ちょうど同じ時に、棚が書き換えられていた。新しい棚を取ってきたから、もう一度選んで消してくれ。",
 };
 
-async function renderKitchen(){
-  const cached = kitchenCached();
-  $app.innerHTML = `
-    <button class="back" data-action="back">← 一覧へ</button>
-    <div id="k-body">${cached && cached.md
-      ? kitchenMd(cached.md) + `<div class="k-meta">前に開いた時の棚。いま、新しい方を取りに行っている…</div>`
-      : `<div class="empty"><span class="mark">◌</span>棚を取りに行っている…</div>`}</div>
-    <button class="foot-link" data-action="kitchen">もう一度取りに行く</button>
-  `;
-  const r = await fetchKitchen();
-  if(state.view !== "kitchen") return;
-  const box = document.getElementById("k-body");
-  if(!box) return;
-  if(r.md){
-    box.innerHTML = kitchenMd(r.md) + `<div class="k-meta">${kitchenStamp(Date.now())} に取ってきた棚</div>`;
-    return;
+function drawKitchen(){
+  const n = kitchen.marked.size;
+  const canEdit = !!kitchen.md && !kitchen.loading;
+  let body;
+  if(kitchen.md){
+    body = kitchenMd(kitchen.md, { edit: kitchen.edit, marked: kitchen.marked }) +
+      `<div class="k-meta">${kitchen.loading ? "前に開いた時の棚。いま、新しい方を取りに行っている…" : kitchenStamp(kitchen.at) + " に取ってきた棚"}</div>`;
+  }else{
+    body = kitchen.loading ? `<div class="empty"><span class="mark">◌</span>棚を取りに行っている…</div>` : "";
   }
-  box.innerHTML = `<div class="banner">${KITCHEN_MSG[r.err] || KITCHEN_MSG.net}</div>` +
-    (cached && cached.md ? kitchenMd(cached.md) + `<div class="k-meta">${kitchenStamp(cached.at)} に取ってきた棚</div>` : "");
+  $app.innerHTML = `
+    <div class="k-bar">
+      <button class="back" data-action="back">← 一覧へ</button>
+      ${canEdit ? `<button class="head-link" data-action="k-edit">${kitchen.edit ? "やめる" : "使い切ったものを消す"}</button>` : ""}
+    </div>
+    ${kitchen.msg ? `<div class="banner">${kitchen.msg}</div>` : ""}
+    ${kitchen.edit ? `<div class="k-p">消すものの「×」を押す。まちがえたら、もう一度押せば戻る。決まりの段は消せない。</div>` : ""}
+    <div id="k-body">${body}</div>
+    ${kitchen.edit ? "" : `<button class="foot-link" data-action="kitchen">もう一度取りに行く</button>`}
+    ${kitchen.edit ? `<div class="k-savebar"><div class="k-savebar-in">
+      <span class="k-count">${n ? n + "こ 選んだ" : "まだ選んでいない"}</span>
+      <button class="btn primary" data-action="k-save" ${n && !kitchen.saving ? "" : "disabled"}>${kitchen.saving ? "棚に戻している…" : "消して保存"}</button>
+    </div></div>` : ""}
+  `;
+}
+
+async function renderKitchen(){
+  kitchen.edit = false; kitchen.marked.clear(); kitchen.msg = "";
+  if(!kitchen.md){
+    const cached = kitchenCached();
+    if(cached && cached.md){ kitchen.md = cached.md; kitchen.sha = cached.sha || null; kitchen.at = cached.at || 0; }
+  }
+  kitchen.loading = true;
+  drawKitchen();
+  const r = await fetchKitchen();
+  kitchen.loading = false;
+  if(r.md){ kitchen.md = r.md; kitchen.sha = r.sha; kitchen.at = Date.now(); }
+  else kitchen.msg = KITCHEN_MSG[r.err] || KITCHEN_MSG.net;
+  if(state.view === "kitchen") drawKitchen();
+}
+
+function kitchenToday(){
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+/* いちばん新しい棚を取ってきて、選んだ行を消して、戻す */
+async function putKitchen(marked){
+  const cur = await fetchKitchen();
+  if(!cur.md) return { msg: KITCHEN_MSG[cur.err] || KITCHEN_MSG.net };
+  const want = marked.map(s => s.trim());
+  const used = new Set();
+  const kept = [];
+  cur.md.replace(/\r/g, "").split("\n").forEach(line => {
+    const k = want.findIndex((w, j) => !used.has(j) && w === line.trim());
+    if(k >= 0){ used.add(k); return; }
+    kept.push(line);
+  });
+  if(!used.size) return { ok:true, md: cur.md, sha: cur.sha };
+  const md = kept.join("\n").replace(/^最終更新：.*$/m, "最終更新：" + kitchenToday() + "（美月）");
+  try{
+    const res = await fetch(KITCHEN_URL, {
+      method: "PUT",
+      headers: { "Authorization": "Bearer " + kitchenToken(), "Accept": "application/vnd.github+json", "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "使い切ったものを消した（美月）", content: kitchenB64encode(md), sha: cur.sha })
+    });
+    if(res.status === 409 || res.status === 422) return { retry:true };
+    if(res.status === 401) return { msg: KITCHEN_MSG.badkey };
+    if(res.status === 403 || res.status === 404) return { msg: KITCHEN_MSG.nowrite };
+    if(!res.ok) return { msg: KITCHEN_MSG.net };
+    const json = await res.json();
+    const sha = json && json.content ? json.content.sha : null;
+    kitchenRemember(md, sha);
+    return { ok:true, md, sha };
+  }catch(e){ return { msg: KITCHEN_MSG.net }; }
+}
+async function saveKitchen(){
+  if(kitchen.saving || !kitchen.marked.size) return;
+  kitchen.saving = true; kitchen.msg = "";
+  drawKitchen();
+  const marked = [...kitchen.marked];
+  let r = await putKitchen(marked);
+  if(r.retry) r = await putKitchen(marked);
+  kitchen.saving = false;
+  if(r.ok){
+    kitchen.md = r.md; kitchen.sha = r.sha; kitchen.at = Date.now();
+    kitchen.edit = false; kitchen.marked.clear();
+    toast("棚から消した");
+  }else if(r.retry){
+    kitchen.msg = KITCHEN_MSG.busy; kitchen.marked.clear();
+    const f = await fetchKitchen();
+    if(f.md){ kitchen.md = f.md; kitchen.sha = f.sha; kitchen.at = Date.now(); }
+  }else{
+    kitchen.msg = r.msg || KITCHEN_MSG.net;
+  }
+  if(state.view === "kitchen") drawKitchen();
 }
 
 /* ================= タイマー・アラーム ================= */
@@ -1268,6 +1396,15 @@ document.addEventListener("click", async (ev) => {
   }
   if(act === "data"){ state.view = "data"; window.scrollTo(0,0); return render(); }
   if(act === "kitchen"){ state.view = "kitchen"; window.scrollTo(0,0); return render(); }
+  if(act === "k-edit"){ kitchen.edit = !kitchen.edit; kitchen.marked.clear(); kitchen.msg = ""; return drawKitchen(); }
+  if(act === "k-mark"){
+    const L = String(kitchen.md || "").replace(/\r/g, "").split("\n");
+    const t = (L[+el.dataset.line] || "").trim();
+    if(!t) return;
+    if(kitchen.marked.has(t)) kitchen.marked.delete(t); else kitchen.marked.add(t);
+    return drawKitchen();
+  }
+  if(act === "k-save"){ return saveKitchen(); }
 
   if(act === "f-cat"){
     captureForm();
