@@ -292,8 +292,14 @@
     color:var(--ink-soft);font-size:16px;line-height:1;cursor:pointer;font-family:var(--sans);
   }
   .k-x.on{background:var(--danger);border-color:var(--danger);color:#fff}
-  .k-x.k-mv{width:28px;height:28px;font-size:13px}
-  .k-x[disabled]{opacity:.28;cursor:default}
+  .k-drag{
+    flex:0 0 auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:#fff;
+    color:var(--ink-soft);font-size:15px;line-height:32px;text-align:center;cursor:grab;
+    touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  }
+  .k-drag:active{cursor:grabbing}
+  .k-dragging{position:relative;z-index:5;background:var(--card);box-shadow:0 8px 22px rgba(13,51,61,.18);border-radius:13px}
+  .k-shift{transition:transform .16s ease}
   .k-del .k-t,.k-del .k-row-title,.k-del .k-row-meta,.k-del .k-row-memo{opacity:.4;text-decoration:line-through}
   .k-savebar{
     position:fixed;left:0;right:0;bottom:0;z-index:40;
@@ -1197,10 +1203,9 @@ function kitchenDateClass(v){
   if(diff <= 3) return "k-soon";
   return "";
 }
-function kitchenTools(idx, on, pos, total){
+function kitchenTools(idx, on){
   return `<span class="k-tools">
-    ${on ? "" : `<button class="k-x k-mv" data-action="k-mv" data-line="${idx}" data-dir="-1" aria-label="上へ" ${pos <= 0 ? "disabled" : ""}>↑</button>
-    <button class="k-x k-mv" data-action="k-mv" data-line="${idx}" data-dir="1" aria-label="下へ" ${pos >= total - 1 ? "disabled" : ""}>↓</button>
+    ${on ? "" : `<span class="k-drag" aria-label="引っ張って並べ替える" title="引っ張って並べ替える">≡</span>
     <button class="k-x" data-action="k-ed" data-line="${idx}" aria-label="書き直す">✎</button>`}
     <button class="k-x ${on ? "on" : ""}" data-action="k-mark" data-line="${idx}" aria-label="${on ? "消すのをやめる" : "消す"}">${on ? "↺" : "×"}</button>
   </span>`;
@@ -1212,7 +1217,7 @@ function kitchenAddBtn(section, kind){
 function kitchenTable(rows, opt){
   const head = kCells(rows[0].t);
   const body = rows.slice(1).filter(r => !kIsSep(r.t));
-  return body.map((r, j) => {
+  return body.map(r => {
     const c = kCells(r.t);
     const meta = [], memo = [];
     head.forEach((h, i) => {
@@ -1225,10 +1230,10 @@ function kitchenTable(rows, opt){
       meta.push(`<span class="${cls}">${label}${kitchenInline(v)}</span>`);
     });
     const on = opt.marked.has(r.t);
-    return `<div class="k-row ${on ? "k-del" : ""}">
+    return `<div class="k-row ${on ? "k-del" : ""}" data-k-item data-k-group="t${rows[0].idx}" data-k-line="${r.idx}">
       <div class="k-row-head">
         <div class="k-row-title">${kitchenInline(c[0] || "")}</div>
-        ${opt.edit ? kitchenTools(r.idx, on, j, body.length) : ""}
+        ${opt.edit ? kitchenTools(r.idx, on) : ""}
       </div>
       ${meta.length ? `<div class="k-row-meta">${meta.join("")}</div>` : ""}
       ${memo.length ? `<div class="k-row-memo">${memo.join(" ")}</div>` : ""}
@@ -1280,11 +1285,11 @@ function kitchenMd(md, opt){
       flush();
       const items = [];
       while(i < L.length && kIsList(L[i])){ items.push({ t: L[i].trim(), idx: i }); i++; }
-      out.push(`<ul class="k-list">${items.map((x, j) => {
+      out.push(`<ul class="k-list">${items.map(x => {
         const on = sub.marked.has(x.t);
         const e = kSplitExp(x.t.replace(/^[-*]\s+/, ""));
         const exp = e.date ? `<span class="k-exp ${kitchenDateClass(e.date)}">${esc(e.kind)} ${esc(e.date)}</span>` : "";
-        return `<li class="${on ? "k-del" : ""}"><span class="k-t">${kitchenInline(e.name)}${exp}</span>${sub.edit ? kitchenTools(x.idx, on, j, items.length) : ""}</li>`;
+        return `<li class="${on ? "k-del" : ""}" data-k-item data-k-group="l${items[0].idx}" data-k-line="${x.idx}"><span class="k-t">${kitchenInline(e.name)}${exp}</span>${sub.edit ? kitchenTools(x.idx, on) : ""}</li>`;
       }).join("")}</ul>`);
       if(sub.edit) out.push(kitchenAddBtn(section, "list"));
       sectionHadBlock = true;
@@ -1492,7 +1497,7 @@ function drawKitchen(){
       ${canEdit ? `<button class="head-link" data-action="k-edit">${kitchen.edit ? "やめる" : "棚を直す"}</button>` : ""}
     </div>
     ${kitchen.msg ? `<div class="banner">${kitchen.msg}</div>` : ""}
-    ${kitchen.edit ? `<div class="k-p">「↑」「↓」で並べ替える。「×」で消す。「✎」で書き直す。「＋」で足す。保存を押すまでは、棚は変わらない。「やめる」で全部戻る。決まりの段は直せない。</div>` : ""}
+    ${kitchen.edit ? `<div class="k-p">「≡」を引っ張って並べ替える。「×」で消す。「✎」で書き直す。「＋」で足す。保存を押すまでは、棚は変わらない。「やめる」で全部戻る。決まりの段は直せない。</div>` : ""}
     <div id="k-body">${body}</div>
     ${kitchen.edit ? "" : `<button class="foot-link" data-action="kitchen">もう一度取りに行く</button>`}
     ${kitchen.edit ? `<div class="k-savebar"><div class="k-savebar-in">
@@ -1540,29 +1545,103 @@ function kitchenToggleMark(idx){
   drawKitchen();
 }
 
-function kitchenMove(idx, dir){
+/* 「≡」を引っ張って並べ替える。指に付いてきて、離した場所に収まる */
+let kDrag = null;
+function kitchenDragPaint(){
+  if(!kDrag) return;
+  const dy = kDrag.lastY - kDrag.startY + (window.scrollY - kDrag.startScroll);
+  kDrag.item.style.transform = `translateY(${dy}px)`;
+  const center = kDrag.tops[kDrag.pos] + kDrag.heights[kDrag.pos] / 2 + dy;
+  let target = 0;
+  kDrag.items.forEach((el, i) => {
+    if(i !== kDrag.pos && kDrag.tops[i] + kDrag.heights[i] / 2 < center) target++;
+  });
+  kDrag.target = target;
+  const shift = kDrag.heights[kDrag.pos] + kDrag.gap;
+  kDrag.items.forEach((el, i) => {
+    if(i === kDrag.pos) return;
+    let v = 0;
+    if(kDrag.pos < target && i > kDrag.pos && i <= target) v = -shift;
+    if(target < kDrag.pos && i >= target && i < kDrag.pos) v = shift;
+    el.style.transform = v ? `translateY(${v}px)` : "";
+  });
+}
+function kitchenDragLoop(){
+  if(!kDrag) return;
+  const vh = window.innerHeight || 0;
+  if(kDrag.lastY < 90) window.scrollBy(0, -14);
+  else if(vh && kDrag.lastY > vh - 150) window.scrollBy(0, 14);
+  kitchenDragPaint();
+  kDrag.raf = requestAnimationFrame(kitchenDragLoop);
+}
+function kitchenDragEnd(apply){
+  if(!kDrag) return;
+  const drag = kDrag;
+  kDrag = null;
+  if(drag.raf) cancelAnimationFrame(drag.raf);
+  drag.items.forEach(el => { el.style.transform = ""; el.classList.remove("k-shift", "k-dragging"); });
+  if(!apply || drag.target === drag.pos) return;
+  const idx = +drag.item.dataset.kLine;
   const L = kLines(kitchen.work);
   const t = (L[idx] || "").trim();
   if(!t || kitchen.marked.has(t)) return;
   const section = kSectionOf(L, idx);
   const kind = kIsTable(t) ? "table" : "list";
   const idxs = kitchenItemIndices(L, section, kind);
-  const pos = idxs.indexOf(idx);
-  const to = pos + dir;
-  if(pos < 0 || to < 0 || to >= idxs.length) return;
-  const a = idxs[pos], b = idxs[to];
-  const tmp = L[a]; L[a] = L[b]; L[b] = tmp;
+  const from = idxs.indexOf(idx);
+  const to = from + (drag.target - drag.pos);
+  if(from < 0 || to < 0 || to >= idxs.length) return;
+  const texts = idxs.map(j => L[j]);
+  const moved = texts.splice(from, 1)[0];
+  texts.splice(to, 0, moved);
+  idxs.forEach((j, i) => { L[j] = texts[i]; });
   kitchen.work = L.join("\n");
-  const last = kitchen.ops[kitchen.ops.length - 1];
-  if(last && last.type === "move" && last.section === section && last.line === t && last.dir === -dir){
-    kitchen.ops.pop(); /* すぐ戻したら、並べ替え自体を取り消す */
-  }else{
+  const dir = drag.target > drag.pos ? 1 : -1;
+  for(let i = 0; i < Math.abs(drag.target - drag.pos); i++){
     kitchen.ops.push({ type:"move", section, kind, line: t, dir });
   }
   const y = window.scrollY;
   drawKitchen();
   window.scrollTo(0, y);
 }
+document.addEventListener("pointerdown", (ev) => {
+  const handle = ev.target.closest ? ev.target.closest(".k-drag") : null;
+  if(!handle || !kitchen.edit || kDrag) return;
+  const item = handle.closest("[data-k-item]");
+  if(!item) return;
+  ev.preventDefault();
+  const items = [...document.querySelectorAll(`[data-k-item][data-k-group="${item.dataset.kGroup}"]`)];
+  const pos = items.indexOf(item);
+  if(pos < 0 || items.length < 2) return;
+  const rects = items.map(el => el.getBoundingClientRect());
+  const tops = rects.map(r => r.top + window.scrollY);
+  const gap = Math.max(0, (tops[1] - tops[0]) - rects[0].height);
+  kDrag = {
+    item, items, pos, target: pos,
+    startY: ev.clientY, lastY: ev.clientY, startScroll: window.scrollY,
+    tops, heights: rects.map(r => r.height), gap,
+    pointerId: ev.pointerId, raf: 0,
+  };
+  item.classList.add("k-dragging");
+  items.forEach(el => { if(el !== item) el.classList.add("k-shift"); });
+  try{ handle.setPointerCapture(ev.pointerId); }catch(e){}
+  kitchenDragLoop();
+});
+document.addEventListener("pointermove", (ev) => {
+  if(!kDrag || ev.pointerId !== kDrag.pointerId) return;
+  ev.preventDefault();
+  kDrag.lastY = ev.clientY;
+  kitchenDragPaint();
+});
+document.addEventListener("pointerup", (ev) => {
+  if(kDrag && ev.pointerId === kDrag.pointerId) kitchenDragEnd(true);
+});
+document.addEventListener("pointercancel", (ev) => {
+  if(kDrag && ev.pointerId === kDrag.pointerId) kitchenDragEnd(false);
+});
+document.addEventListener("contextmenu", (ev) => {
+  if(ev.target.closest && ev.target.closest(".k-drag")) ev.preventDefault();
+});
 
 /* いちばん新しい棚を取ってきて、直した手順を当てて、戻す */
 async function putKitchen(){
@@ -1770,7 +1849,6 @@ document.addEventListener("click", async (ev) => {
   if(act === "kitchen"){ state.view = "kitchen"; window.scrollTo(0,0); return render(); }
   if(act === "k-edit"){ return kitchenToggleEdit(); }
   if(act === "k-mark"){ return kitchenToggleMark(+el.dataset.line); }
-  if(act === "k-mv"){ return kitchenMove(+el.dataset.line, +el.dataset.dir); }
   if(act === "k-ed"){ return kitchenOpenEdit(+el.dataset.line); }
   if(act === "k-add"){ return kitchenOpenAdd(el.dataset.section, el.dataset.kind); }
   if(act === "k-sheet-ok"){ return kitchenSheetOk(); }
