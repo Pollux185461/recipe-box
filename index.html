@@ -292,6 +292,8 @@
     color:var(--ink-soft);font-size:16px;line-height:1;cursor:pointer;font-family:var(--sans);
   }
   .k-x.on{background:var(--danger);border-color:var(--danger);color:#fff}
+  .k-x.k-mv{width:28px;height:28px;font-size:13px}
+  .k-x[disabled]{opacity:.28;cursor:default}
   .k-del .k-t,.k-del .k-row-title,.k-del .k-row-meta,.k-del .k-row-memo{opacity:.4;text-decoration:line-through}
   .k-savebar{
     position:fixed;left:0;right:0;bottom:0;z-index:40;
@@ -1028,7 +1030,7 @@ async function renderData(){
 /* ================= 台所の棚(daidokoro) =================
    美月の台所を、Claudeのトロワと Museのトロワが鍵つきの倉庫(daidokoro)に書いている。
    ここでは、自動バックアップと同じ鍵で、その棚を読む。
-   「棚を直す」で、美月も足す・書き直す・消すができる。
+   「棚を直す」で、美月も足す・書き直す・消す・並べ替えるができる。
    直したことは手順(ops)として持っておき、保存の直前にいちばん新しい棚へ当て直す。
    だから、トロワたちが同じ頃に書き足していても、それは消えない。 */
 const KITCHEN_URL = "https://api.github.com/repos/Pollux185461/daidokoro/contents/README.md";
@@ -1136,7 +1138,29 @@ function kitchenInsert(L, section, line, kind){
   L.splice(lastText >= 0 ? lastText + 1 : h + 1, 0, "", line);
   return L;
 }
-/* 直した手順を、棚(md)に当てる。書き直し・足すを先に、消すを最後に */
+/* 段の中の、食材の行の場所。表は見出しと区切りを除く */
+function kitchenItemIndices(L, section, kind){
+  const h = L.findIndex(l => { const x = kHeading(l); return x && x.text === section; });
+  if(h < 0) return [];
+  const out = [];
+  for(let j = h + 1; j < L.length; j++){
+    if(kHeading(L[j]) || kIsHr(L[j])) break;
+    if(kind === "table"){
+      if(kIsTable(L[j]) && !kIsSep(L[j]) && kIsTable(L[j - 1])) out.push(j);
+    }else if(kIsList(L[j])) out.push(j);
+  }
+  return out;
+}
+function kitchenMoveLine(L, op){
+  const idxs = kitchenItemIndices(L, op.section, op.kind);
+  const pos = idxs.findIndex(j => L[j].trim() === op.line);
+  const to = pos + op.dir;
+  if(pos < 0 || to < 0 || to >= idxs.length) return L;
+  const a = idxs[pos], b = idxs[to];
+  const tmp = L[a]; L[a] = L[b]; L[b] = tmp;
+  return L;
+}
+/* 直した手順を、棚(md)に当てる。書き直し・足すを先に、並べ替えを次に、消すを最後に */
 function kitchenApply(md, ops, marked){
   let L = kLines(md);
   ops.forEach(op => {
@@ -1148,6 +1172,7 @@ function kitchenApply(md, ops, marked){
       L = kitchenInsert(L, op.section, op.line, op.kind);
     }
   });
+  ops.forEach(op => { if(op.type === "move") L = kitchenMoveLine(L, op); });
   const want = [...(marked || [])];
   const used = new Set();
   L = L.filter(l => {
@@ -1172,9 +1197,11 @@ function kitchenDateClass(v){
   if(diff <= 3) return "k-soon";
   return "";
 }
-function kitchenTools(idx, on){
+function kitchenTools(idx, on, pos, total){
   return `<span class="k-tools">
-    ${on ? "" : `<button class="k-x" data-action="k-ed" data-line="${idx}" aria-label="書き直す">✎</button>`}
+    ${on ? "" : `<button class="k-x k-mv" data-action="k-mv" data-line="${idx}" data-dir="-1" aria-label="上へ" ${pos <= 0 ? "disabled" : ""}>↑</button>
+    <button class="k-x k-mv" data-action="k-mv" data-line="${idx}" data-dir="1" aria-label="下へ" ${pos >= total - 1 ? "disabled" : ""}>↓</button>
+    <button class="k-x" data-action="k-ed" data-line="${idx}" aria-label="書き直す">✎</button>`}
     <button class="k-x ${on ? "on" : ""}" data-action="k-mark" data-line="${idx}" aria-label="${on ? "消すのをやめる" : "消す"}">${on ? "↺" : "×"}</button>
   </span>`;
 }
@@ -1185,7 +1212,7 @@ function kitchenAddBtn(section, kind){
 function kitchenTable(rows, opt){
   const head = kCells(rows[0].t);
   const body = rows.slice(1).filter(r => !kIsSep(r.t));
-  return body.map(r => {
+  return body.map((r, j) => {
     const c = kCells(r.t);
     const meta = [], memo = [];
     head.forEach((h, i) => {
@@ -1201,7 +1228,7 @@ function kitchenTable(rows, opt){
     return `<div class="k-row ${on ? "k-del" : ""}">
       <div class="k-row-head">
         <div class="k-row-title">${kitchenInline(c[0] || "")}</div>
-        ${opt.edit ? kitchenTools(r.idx, on) : ""}
+        ${opt.edit ? kitchenTools(r.idx, on, j, body.length) : ""}
       </div>
       ${meta.length ? `<div class="k-row-meta">${meta.join("")}</div>` : ""}
       ${memo.length ? `<div class="k-row-memo">${memo.join(" ")}</div>` : ""}
@@ -1253,11 +1280,11 @@ function kitchenMd(md, opt){
       flush();
       const items = [];
       while(i < L.length && kIsList(L[i])){ items.push({ t: L[i].trim(), idx: i }); i++; }
-      out.push(`<ul class="k-list">${items.map(x => {
+      out.push(`<ul class="k-list">${items.map((x, j) => {
         const on = sub.marked.has(x.t);
         const e = kSplitExp(x.t.replace(/^[-*]\s+/, ""));
         const exp = e.date ? `<span class="k-exp ${kitchenDateClass(e.date)}">${esc(e.kind)} ${esc(e.date)}</span>` : "";
-        return `<li class="${on ? "k-del" : ""}"><span class="k-t">${kitchenInline(e.name)}${exp}</span>${sub.edit ? kitchenTools(x.idx, on) : ""}</li>`;
+        return `<li class="${on ? "k-del" : ""}"><span class="k-t">${kitchenInline(e.name)}${exp}</span>${sub.edit ? kitchenTools(x.idx, on, j, items.length) : ""}</li>`;
       }).join("")}</ul>`);
       if(sub.edit) out.push(kitchenAddBtn(section, "list"));
       sectionHadBlock = true;
@@ -1433,6 +1460,7 @@ function kitchenSheetOk(){
     if(add) add.line = line;
     else if(ed) ed.to = line;
     else kitchen.ops.push({ type:"edit", from: s.orig, to: line, section: s.section, kind: s.kind });
+    kitchen.ops.forEach(o => { if(o.type === "move" && o.line === s.orig) o.line = line; });
     const L = kLines(kitchen.work);
     const k = L.findIndex(l => l.trim() === s.orig);
     if(k >= 0) L[k] = line;
@@ -1443,8 +1471,12 @@ function kitchenSheetOk(){
   drawKitchen();
 }
 
+function kitchenChangeCount(){
+  const moved = new Set(kitchen.ops.filter(o => o.type === "move").map(o => o.section + "\n" + o.line));
+  return kitchen.marked.size + kitchen.ops.filter(o => o.type !== "move").length + moved.size;
+}
 function drawKitchen(){
-  const n = kitchen.marked.size + kitchen.ops.length;
+  const n = kitchenChangeCount();
   const canEdit = !!kitchen.md && !kitchen.loading;
   const src = kitchen.edit ? kitchen.work : kitchen.md;
   let body;
@@ -1460,7 +1492,7 @@ function drawKitchen(){
       ${canEdit ? `<button class="head-link" data-action="k-edit">${kitchen.edit ? "やめる" : "棚を直す"}</button>` : ""}
     </div>
     ${kitchen.msg ? `<div class="banner">${kitchen.msg}</div>` : ""}
-    ${kitchen.edit ? `<div class="k-p">「×」で消す。「✎」で書き直す。「＋」で足す。保存を押すまでは、棚は変わらない。「やめる」で全部戻る。決まりの段は直せない。</div>` : ""}
+    ${kitchen.edit ? `<div class="k-p">「↑」「↓」で並べ替える。「×」で消す。「✎」で書き直す。「＋」で足す。保存を押すまでは、棚は変わらない。「やめる」で全部戻る。決まりの段は直せない。</div>` : ""}
     <div id="k-body">${body}</div>
     ${kitchen.edit ? "" : `<button class="foot-link" data-action="kitchen">もう一度取りに行く</button>`}
     ${kitchen.edit ? `<div class="k-savebar"><div class="k-savebar-in">
@@ -1499,12 +1531,37 @@ function kitchenToggleMark(idx){
   const ai = kitchen.ops.findIndex(o => o.type === "add" && o.line === t);
   if(ai >= 0){
     kitchen.ops.splice(ai, 1);
+    kitchen.ops = kitchen.ops.filter(o => !(o.type === "move" && o.line === t));
     L.splice(idx, 1);
     kitchen.work = L.join("\n");
     return drawKitchen();
   }
   if(kitchen.marked.has(t)) kitchen.marked.delete(t); else kitchen.marked.add(t);
   drawKitchen();
+}
+
+function kitchenMove(idx, dir){
+  const L = kLines(kitchen.work);
+  const t = (L[idx] || "").trim();
+  if(!t || kitchen.marked.has(t)) return;
+  const section = kSectionOf(L, idx);
+  const kind = kIsTable(t) ? "table" : "list";
+  const idxs = kitchenItemIndices(L, section, kind);
+  const pos = idxs.indexOf(idx);
+  const to = pos + dir;
+  if(pos < 0 || to < 0 || to >= idxs.length) return;
+  const a = idxs[pos], b = idxs[to];
+  const tmp = L[a]; L[a] = L[b]; L[b] = tmp;
+  kitchen.work = L.join("\n");
+  const last = kitchen.ops[kitchen.ops.length - 1];
+  if(last && last.type === "move" && last.section === section && last.line === t && last.dir === -dir){
+    kitchen.ops.pop(); /* すぐ戻したら、並べ替え自体を取り消す */
+  }else{
+    kitchen.ops.push({ type:"move", section, kind, line: t, dir });
+  }
+  const y = window.scrollY;
+  drawKitchen();
+  window.scrollTo(0, y);
 }
 
 /* いちばん新しい棚を取ってきて、直した手順を当てて、戻す */
@@ -1517,7 +1574,8 @@ async function putKitchen(){
   const nAdd = kitchen.ops.filter(o => o.type === "add").length;
   const nEd = kitchen.ops.filter(o => o.type === "edit").length;
   const nDel = kitchen.marked.size;
-  const what = [nAdd ? "足す" + nAdd : "", nEd ? "書き直す" + nEd : "", nDel ? "消す" + nDel : ""].filter(Boolean).join("・");
+  const nMove = new Set(kitchen.ops.filter(o => o.type === "move").map(o => o.section + "\n" + o.line)).size;
+  const what = [nAdd ? "足す" + nAdd : "", nEd ? "書き直す" + nEd : "", nMove ? "並べ替え" + nMove : "", nDel ? "消す" + nDel : ""].filter(Boolean).join("・");
   try{
     const res = await fetch(KITCHEN_URL, {
       method: "PUT",
@@ -1535,7 +1593,7 @@ async function putKitchen(){
   }catch(e){ return { msg: KITCHEN_MSG.net }; }
 }
 async function saveKitchen(){
-  if(kitchen.saving || !(kitchen.marked.size + kitchen.ops.length)) return;
+  if(kitchen.saving || !kitchenChangeCount()) return;
   kitchen.saving = true; kitchen.msg = "";
   drawKitchen();
   let r = await putKitchen();
@@ -1712,6 +1770,7 @@ document.addEventListener("click", async (ev) => {
   if(act === "kitchen"){ state.view = "kitchen"; window.scrollTo(0,0); return render(); }
   if(act === "k-edit"){ return kitchenToggleEdit(); }
   if(act === "k-mark"){ return kitchenToggleMark(+el.dataset.line); }
+  if(act === "k-mv"){ return kitchenMove(+el.dataset.line, +el.dataset.dir); }
   if(act === "k-ed"){ return kitchenOpenEdit(+el.dataset.line); }
   if(act === "k-add"){ return kitchenOpenAdd(el.dataset.section, el.dataset.kind); }
   if(act === "k-sheet-ok"){ return kitchenSheetOk(); }
