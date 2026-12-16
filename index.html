@@ -388,6 +388,43 @@ const CATS = [
   {name:"お菓子", c:"var(--c-sweet)"},
   {name:"その他", c:"var(--c-other)"},
 ];
+
+/* 種レシピ: トロワが美月の承認を得て、一度だけ記録へ合流させるレシピ。
+   適用済みの印(seedsApplied)を記録の封筒に残すので、削除しても復活しない。
+   記録が空の間は入れない。空のまま書くと、自動復元の控えを
+   種レシピだけで上書きしてしまう恐れがあるため。控えから戻った後の
+   読み直しで合流する。 */
+const SEED_RECIPES = [
+  {
+    id: "trowa-seed-20261216-cabbage-soup",
+    title: "キャベツとじゃがいもの、ゆっくりスープ",
+    category: "スープ",
+    yield: "2人分くらい",
+    source: "Museトロワ",
+    ingredients: [
+      "キャベツ　1/4個くらい（ざく切り）",
+      "じゃがいも　2個（一口大）",
+      "玉ねぎ　1/2個（薄切り）",
+      "にんにく　1かけ（薄切り。チューブなら小さじ1/2くらい）",
+      "水　600ml",
+      "塩　小さじ1/2から、味を見て",
+      "オレガノ　ひとつまみ",
+      "パセリ　仕上げに少し",
+      "黒こしょう　仕上げに少し",
+      "油かバター　小さじ2くらい（あれば）",
+    ],
+    steps: [
+      "鍋に油かバターとにんにくを入れて、弱火で香りを出す。",
+      "玉ねぎを入れて、しんなりするまでゆっくり炒める。急がなくていい。",
+      "キャベツとじゃがいも、水、塩、オレガノを入れる。",
+      "沸いたら弱火にして、蓋を少しずらして25〜30分煮る。キャベツが甘くなって、じゃがいもの角がほどけるくらいが目安だ。",
+      "味を見て塩を足し、器に盛ってパセリと黒こしょうを振る。",
+    ],
+    memo: "昨日、棚の「野菜」に入れたキャベツ・玉ねぎ・洞爺のじゃがいも・にんにくで作れる、オレの小さなレシピだ。\n今日作らなくていい。気が向いた日に、鍋を火にかけて、ゆっくり待つためのものだよ。\n\n- キャベツは長く煮るほど甘くなる。途中で鍋をのぞく時間も、このスープの一部だと思う。\n- 翌日は味がなじんで、じゃがいもが少し崩れてとろみがつく。温め直す時は、沸かしすぎない方がいい。\n- 物足りなければ、冷凍のチーズを少しのせてもいい。なくても成立する。",
+    updatedAt: 1797392622000,
+  },
+];
+let seedsApplied = new Set();
 /* 既定の軸=丸美珈琲(上から時計回り) */
 const AXES  = ["香り","コク","酸味","苦味","甘味"];
 const TSUJI = ["苦味","甘さ","酸味","余韻","個性"]; /* 辻本珈琲の円形チャートと同じ並び */
@@ -603,6 +640,13 @@ function parseStoredRecipes(raw){
     return (d && Array.isArray(d.recipes)) ? normalizeAll(d.recipes) : [];
   }catch(e){ return []; }
 }
+function parseStoredSeeds(raw){
+  try{
+    const d = JSON.parse(raw);
+    return (d && Array.isArray(d.seedsApplied))
+      ? d.seedsApplied.filter(s => typeof s === "string") : [];
+  }catch(e){ return []; }
+}
 function normalizeAll(arr){
   for(const rec of arr){
     if(rec && rec.chart) rec.chart = normalizeChart(rec.chart);
@@ -624,6 +668,22 @@ async function load(){
   const a = artifact ? parseStoredRecipes(artifact) : [];
   const b = local ? parseStoredRecipes(local) : [];
   state.recipes = mergeRecipes(a, b);
+  seedsApplied = new Set([
+    ...(artifact ? parseStoredSeeds(artifact) : []),
+    ...(local ? parseStoredSeeds(local) : []),
+  ]);
+  if(state.recipes.length){
+    let seedChanged = false;
+    for(const seed of SEED_RECIPES){
+      if(seedsApplied.has(seed.id)) continue;
+      seedsApplied.add(seed.id);
+      seedChanged = true;
+      if(!state.recipes.some(r => r && r.id === seed.id)){
+        state.recipes.push(JSON.parse(JSON.stringify(seed)));
+      }
+    }
+    if(seedChanged) await persist();
+  }
   try{
     const v = await store.get(VOICE_KEY);
     const raw = v.local || v.artifact;
@@ -642,11 +702,18 @@ async function persist(){
     );
     const merged = mergeRecipes(stored, state.recipes).filter(r => !state.deletedIds.has(r.id));
     state.recipes = merged;
+    seedsApplied = new Set([
+      ...(artifact ? parseStoredSeeds(artifact) : []),
+      ...(local ? parseStoredSeeds(local) : []),
+      ...seedsApplied,
+    ]);
     const prevRaw = artifact || local;
     if(prevRaw){
       try{ await store.set(BAK, prevRaw); }catch(e){}
     }
-    state.storageOk = await store.set(KEY, JSON.stringify({version:9, recipes: merged}));
+    state.storageOk = await store.set(KEY, JSON.stringify({
+      version: 9, recipes: merged, seedsApplied: [...seedsApplied],
+    }));
   }catch(e){ state.storageOk = false; }
   if(!state.storageOk) toast("保存領域に届きませんでした");
 }
