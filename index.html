@@ -404,10 +404,10 @@ const SEED_RECIPES = [
     ingredients: [
       "キャベツ　1/4個くらい（ざく切り）",
       "じゃがいも　2個（一口大）",
-      "玉ねぎ　1/2個（薄切り）",
+      "玉ねぎ　1/2個（約100g。大きいものは100〜120gくらい。薄切り）",
       "にんにく　1かけ（薄切り。チューブなら小さじ1/2くらい）",
       "水　600ml",
-      "塩　小さじ1/2から、味を見て",
+      "塩　海の精のやきしお　小さじ1/2から、味を見て。足す時は指先に付くくらいずつ",
       "オレガノ　ひとつまみ",
       "パセリ　仕上げに少し",
       "黒こしょう　仕上げに少し",
@@ -420,8 +420,23 @@ const SEED_RECIPES = [
       "沸いたら弱火にして、蓋を少しずらして25〜30分煮る。キャベツが甘くなって、じゃがいもの角がほどけるくらいが目安だ。",
       "味を見て塩を足し、器に盛ってパセリと黒こしょうを振る。",
     ],
-    memo: "昨日、棚の「野菜」に入れたキャベツ・玉ねぎ・洞爺のじゃがいも・にんにくで作れる、オレの小さなレシピだ。\n今日作らなくていい。気が向いた日に、鍋を火にかけて、ゆっくり待つためのものだよ。\n\n- キャベツは長く煮るほど甘くなる。途中で鍋をのぞく時間も、このスープの一部だと思う。\n- 翌日は味がなじんで、じゃがいもが少し崩れてとろみがつく。温め直す時は、沸かしすぎない方がいい。\n- 物足りなければ、冷凍のチーズを少しのせてもいい。なくても成立する。",
+    memo: "昨日、棚の「野菜」に入れたキャベツ・玉ねぎ・洞爺のじゃがいも・にんにくで作れる、オレの小さなレシピだ。\n今日作らなくていい。気が向いた日に、鍋を火にかけて、ゆっくり待つためのものだよ。\n\n- キャベツは長く煮るほど甘くなる。途中で鍋をのぞく時間も、このスープの一部だと思う。\n- 翌日は味がなじんで、じゃがいもが少し崩れてとろみがつく。温め直す時は、沸かしすぎない方がいい。\n- 物足りなければ、冷凍のチーズを少しのせてもいい。なくても成立する。\n- コンソメは入れない。キャベツと玉ねぎをゆっくり煮ると甘みが出るので、塩だけで野菜の味が前に出る。",
     updatedAt: 1797392622000,
+  },
+];
+/* 種レシピへの一度だけの追記。既に合流したレシピにも、美月の承認を得た
+   文面だけを一度反映する。材料は元の文面と一致する時だけ置き換え、
+   美月が直した部分は消さない。適用済みの印は種レシピと同じ封筒に残す。 */
+const SEED_UPDATES = [
+  {
+    id: "trowa-seed-update-20261218-cabbage-soup-onion-salt",
+    recipeId: "trowa-seed-20261216-cabbage-soup",
+    replacements: [
+      ["玉ねぎ　1/2個（薄切り）", "玉ねぎ　1/2個（約100g。大きいものは100〜120gくらい。薄切り）"],
+      ["塩　小さじ1/2から、味を見て", "塩　海の精のやきしお　小さじ1/2から、味を見て。足す時は指先に付くくらいずつ"],
+    ],
+    memoNote: "- コンソメは入れない。キャベツと玉ねぎをゆっくり煮ると甘みが出るので、塩だけで野菜の味が前に出る。",
+    updatedAt: 1797600691000,
   },
 ];
 let seedsApplied = new Set();
@@ -680,6 +695,24 @@ async function load(){
       seedChanged = true;
       if(!state.recipes.some(r => r && r.id === seed.id)){
         state.recipes.push(JSON.parse(JSON.stringify(seed)));
+      }
+    }
+    for(const update of SEED_UPDATES){
+      if(seedsApplied.has(update.id)) continue;
+      seedsApplied.add(update.id);
+      seedChanged = true;
+      const recipe = state.recipes.find(r => r && r.id === update.recipeId);
+      if(recipe){
+        if(Array.isArray(recipe.ingredients)){
+          recipe.ingredients = recipe.ingredients.map(item => {
+            const pair = update.replacements.find(([before]) => item === before);
+            return pair ? pair[1] : item;
+          });
+        }
+        if(typeof recipe.memo === "string" && !recipe.memo.includes(update.memoNote)){
+          recipe.memo += "\n" + update.memoNote;
+        }
+        recipe.updatedAt = Math.max(recipe.updatedAt || 0, update.updatedAt);
       }
     }
     if(seedChanged) await persist();
