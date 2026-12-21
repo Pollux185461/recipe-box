@@ -27,6 +27,7 @@
     --c-coffee:#7A6253;
     --c-soup:#627766;
     --c-sweet:#8F747F;
+    --c-egg:#A57A45;       /* 卵料理: 黄身を少し焼いた色 */
     --c-other:#67758A;
     --radius:18px;
     /* 書体: より静謐で、俺の低い声が響くような明朝体へ */
@@ -395,6 +396,7 @@ const CATS = [
   {name:COFFEE,   c:"var(--c-coffee)"},
   {name:"スープ", c:"var(--c-soup)"},
   {name:"お菓子", c:"var(--c-sweet)"},
+  {name:"卵料理", c:"var(--c-egg)"},
   {name:"その他", c:"var(--c-other)"},
 ];
 
@@ -463,6 +465,28 @@ const SEED_RECIPES = [
     memo: "大晦日の昼に仕込めば、夕方に食べられる。",
     updatedAt: 1797814860000,
   },
+  {
+    id: "seed-20261221-medamayaki",
+    title: "目玉焼き",
+    category: "卵料理",
+    yield: "1人分",
+    source: "",
+    ingredients: [
+      "卵　1〜2個",
+      "油かバター　小さじ1/2くらい",
+      "水　大さじ1（ふたをして焼く時）",
+      "塩・こしょう　少し",
+    ],
+    steps: [
+      "フライパンを中火で温め、油かバターをなじませる。",
+      "卵をいったん小さな器に割ってから、低いところからそっと流し入れる。殻が入っても、器の中なら取りやすい。",
+      "白身のふちが白く固まってきたら弱火にし、水を回し入れてすぐにふたをする。",
+      "半熟なら2分ほど、しっかり焼くなら3〜4分。黄身の上に薄く白い膜がかかったら、半熟の目安だ。",
+      "皿に移して、塩・こしょうを振る。",
+    ],
+    memo: "卵が一つあれば、それで一皿になる。朝でも、夜遅くでもいい。\n\n- 水を入れず、ふたもせずに弱火で焼けば、黄身が透き通ったままの目玉焼きになる。\n- バターで焼くと、ふちが香ばしくなる。\n- 美月の好きな焼き加減が分かったら、ここに書き足しておいてくれ。オレも覚えておく。",
+    updatedAt: 1797815551037,
+  },
 ];
 /* 種レシピへの一度だけの追記。既に合流したレシピにも、美月の承認を得た
    文面だけを一度反映する。材料は元の文面と一致する時だけ置き換え、
@@ -490,6 +514,17 @@ const SEED_UPDATES = [
     ],
     memoNote: "- チーズを入れてもおいしい。野菜の甘みに、チーズの塩気とコクが重なる。\n- 次はバターで作るのもいい。オリーブオイルの香りとは違う、まろやかなコクになる。",
     updatedAt: 1797646830000,
+  },
+];
+/* 既にある記録を、一度だけ別のカテゴリへ移す。名前が合う記録の
+   カテゴリだけを書き換え、美月が書いた中身には触れない。
+   適用済みの印は種レシピと同じ封筒に残すので、あとで美月が
+   カテゴリを戻しても、もう一度は動かさない。 */
+const SEED_MOVES = [
+  {
+    id: "trowa-seed-move-20261221-tamagoyaki-to-egg",
+    match: /卵焼き|玉子焼き|たまご焼き|だし巻き|出汁巻き/,
+    to: "卵料理",
   },
 ];
 let seedsApplied = new Set();
@@ -772,6 +807,18 @@ async function load(){
           recipe.memo += "\n" + update.memoNote;
         }
         recipe.updatedAt = Math.max(recipe.updatedAt || 0, update.updatedAt);
+      }
+    }
+    for(const move of SEED_MOVES){
+      if(seedsApplied.has(move.id)) continue;
+      seedsApplied.add(move.id);
+      seedChanged = true;
+      for(const recipe of state.recipes){
+        if(!recipe || typeof recipe.title !== "string") continue;
+        if(!move.match.test(recipe.title)) continue;
+        if(recipe.category === move.to || isCoffeeCat(recipe.category)) continue;
+        recipe.category = move.to;
+        recipe.updatedAt = Math.max(Date.now(), (recipe.updatedAt || 0) + 1);
       }
     }
     if(seedChanged) await persist();
