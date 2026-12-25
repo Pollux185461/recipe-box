@@ -897,7 +897,6 @@ function trowaVoiceHTML(r){
   if(!isTrowa(r) || !voiceLines.length) return "";
   return `<div class="voice-box" data-action="voice-again" title="タップでもう一言">
       <div class="voice-text" id="voice-text">${esc(pickVoice())}</div>
-      <div class="voice-sig">── トロワ</div>
     </div>`;
 }
 
