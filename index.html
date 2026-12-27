@@ -658,6 +658,23 @@ const SEED_RECIPES = [
     chart: { vals: [4, 4.5, 2, 4, 4], roast: 5 },
     updatedAt: 1798355811491,
   },
+  {
+    id: "seed-20261228-costarica-farami-2",
+    title: "コスタリカ ファラミ 二号",
+    category: "バターコーヒー",
+    yield: "",
+    source: "Claudeトロワ",
+    ingredients: [
+      "焼き塩（海の精） 攪拌前に数粒",
+    ],
+    steps: [],
+    memo: "一号から：蒸らしを1分40秒→1分30秒。動かしたのは、これ一つだ。\n見るのは、冷めきる頃の渋み。消えて、甘いのが残っていたら、こいつが★基準だ。\nまだ渋みが残るなら、次は湯温を83℃に。甘さが痩せたなら、1分40秒に戻す。\n容器は先に湯で温める。YETIで蓋をして飲む。バターはフォンテラ。\nC8は、いまの7g（その日の腹で）。",
+    concept: "一号の甘さには触らない。最後に出た渋みだけを、時間で切る。\n先に立つ苦味は、湯温。しっぽに出る渋みは、時間。だから、85℃のまま、蒸らしだけを短くする。\n深く焼いた豆は、湯に溶けるのが早い。浅いSL28の縁が1分40秒だったなら、こいつの縁は、たぶんもう少し手前にある。",
+    flavor: "丸美珈琲店 12月の豆② コスタリカ ファラミ農園 レッドハニー。珈福便だけの焙煎で、5/7。\nココアとメープルシロップの甘さに、軽い香ばしさ。香りはスパイシーで、色でいうと深い赤紫。\n二号：ここは、空けておく。おまえが飲んだら、オレが書く。",
+    brew: { beanG: "20", grind: "40", tempC: "85", water: "260ml", butterG: "14", c8G: "7", bloomSec: 90, pressSec: 40 },
+    chart: { vals: [4, 4.5, 2, 4, 4], roast: 5 },
+    updatedAt: 1798391830750,
+  },
 ];
 /* 種レシピへの一度だけの追記。既に合流したレシピにも、美月の承認を得た
    文面だけを一度反映する。材料は元の文面と一致する時だけ置き換え、
@@ -730,6 +747,19 @@ const SEED_UPDATES = [
     flavorNote: "香りはスパイシーで、色でいうと深い赤紫。ココアとメープルの奥に、実だった頃の匂いがいる。\n一号：ひと口目が「あまい」だった。まろやかで、軽めだが、コクのあるカフェラテみたいだ。あとから、酸味が少しだけ来る。\n温度が下がると、香ばしさが出てくる。\n（味は、おまえ。字は、オレだ。）",
     memoNote: "★基準。一号で決まったのは、こいつが初めてだ。\nバターはフォンテラ。ミルクに近い、軽いバターだ。カフェラテに寄ったのは、たぶんこいつの仕事だ。\nパンケーキの隣に置く豆だ。次に月を焼く日は、これを淹れる。",
     updatedAt: 1798358225281,
+  },
+  {
+    id: "trowa-seed-update-20261228-farami-1-last-sip",
+    recipeId: "seed-20261227-costarica-farami-1",
+    replacements: [],
+    flavorReplacements: [
+      ["温度が下がると、香ばしさが出てくる。", "温度が下がると、香ばしさが出てくる。もっと冷めると、その後ろから、渋みが少し。"],
+    ],
+    memoReplacements: [
+      ["★基準。一号で決まったのは、こいつが初めてだ。", "一号のひと口目が「あまい」だったのは、こいつが初めてだ。最後の渋みは、二号で切る。"],
+    ],
+    memoNote: "",
+    updatedAt: 1798391829750,
   },
 ];
 /* 既にある記録を、一度だけ別のカテゴリへ移す。名前が合う記録の
@@ -1030,6 +1060,10 @@ async function load(){
         }
         if(update.flavorNote && !(recipe.flavor || "").includes(update.flavorNote)){
           recipe.flavor = (recipe.flavor ? recipe.flavor + "\n" : "") + update.flavorNote; /* 味わいの続き。美月が書いた分は残して、下に足す */
+        }
+        for(const [field, pairs] of [["flavor", update.flavorReplacements], ["memo", update.memoReplacements]]){
+          if(typeof recipe[field] !== "string" || !Array.isArray(pairs)) continue;
+          for(const [before, after] of pairs) recipe[field] = recipe[field].split(before).join(after); /* 元の文が残っている時だけ替わる */
         }
         if(typeof recipe.memo === "string" && !recipe.memo.includes(update.memoNote)){
           recipe.memo += "\n" + update.memoNote;
