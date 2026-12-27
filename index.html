@@ -723,6 +723,14 @@ const SEED_UPDATES = [
     memoNote: "- ブロスを半分の濃さにするのは、米が吸って煮詰まるうちに塩気が濃くなるからだ。チーズの塩も、あとから重なる。足りなければ、最後にフルール・ド・セルで足せばいい。",
     updatedAt: 1797964322389,
   },
+  {
+    id: "trowa-seed-update-20261227-farami-1-taste",
+    recipeId: "seed-20261227-costarica-farami-1",
+    replacements: [],
+    flavorNote: "香りはスパイシーで、色でいうと深い赤紫。ココアとメープルの奥に、実だった頃の匂いがいる。\n一号：ひと口目が「あまい」だった。まろやかで、軽めだが、コクのあるカフェラテみたいだ。あとから、酸味が少しだけ来る。\n温度が下がると、香ばしさが出てくる。\n（味は、おまえ。字は、オレだ。）",
+    memoNote: "★基準。一号で決まったのは、こいつが初めてだ。\nバターはフォンテラ。ミルクに近い、軽いバターだ。カフェラテに寄ったのは、たぶんこいつの仕事だ。\nパンケーキの隣に置く豆だ。次に月を焼く日は、これを淹れる。",
+    updatedAt: 1798358225281,
+  },
 ];
 /* 既にある記録を、一度だけ別のカテゴリへ移す。名前が合う記録の
    カテゴリだけを書き換え、美月が書いた中身には触れない。
@@ -1019,6 +1027,9 @@ async function load(){
             const pair = update.stepReplacements.find(([before]) => item === before);
             return pair ? pair[1] : item;
           });
+        }
+        if(update.flavorNote && !(recipe.flavor || "").includes(update.flavorNote)){
+          recipe.flavor = (recipe.flavor ? recipe.flavor + "\n" : "") + update.flavorNote; /* 味わいの続き。美月が書いた分は残して、下に足す */
         }
         if(typeof recipe.memo === "string" && !recipe.memo.includes(update.memoNote)){
           recipe.memo += "\n" + update.memoNote;
