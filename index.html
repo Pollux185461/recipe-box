@@ -900,6 +900,22 @@ const SEED_UPDATES = [
     memoNote: "",
     updatedAt: 1798617224687,
   },
+  {
+    id: "trowa-seed-update-20261230-aiu-2-lighter-coffee",
+    recipeId: "seed-20261230-decaf-aiu-press-2",
+    replacements: [],
+    brewReplacements: [["water", "260ml", "280ml"], ["butterG", "12", "14"], ["c8G", "5〜7", "6"]],
+    conceptReplacements: [
+      ["おもたくなったのは、細い豆にバターを載せすぎたからだと思う。14g→12g。「保護仕様」の10gには、理由があった。", "おもたかったのは、バターではなく、コーヒーのほうだ。ケニアの時と同じで、濃さから来ていると思う。だから、湯を260ml→280mlに。「保護仕様」の280mlには、理由があった。"],
+    ],
+    memoReplacements: [
+      ["一号から：メタルドリッパー→アメリカンプレス、バター14g→12g。気になったところが二つだから、動かすのも二つだ。", "一号から：メタルドリッパー→アメリカンプレス、湯260ml→280ml。気になったところが二つだから、動かすのも二つだ。おいしいと言ったバターとシナモンには、触らない。"],
+      ["まだおもたいなら、バターを10gに。", "まだおもたいなら、湯温を83℃に。"],
+      ["C8は、その日の腹で（5〜7g）。", "C8は、いまの6g（その日の腹で）。"],
+    ],
+    memoNote: "",
+    updatedAt: 1798618312364,
+  },
 ];
 /* 既にある記録を、一度だけ別のカテゴリへ移す。名前が合う記録の
    カテゴリだけを書き換え、美月が書いた中身には触れない。
@@ -1200,7 +1216,11 @@ async function load(){
         if(update.flavorNote && !(recipe.flavor || "").includes(update.flavorNote)){
           recipe.flavor = (recipe.flavor ? recipe.flavor + "\n" : "") + update.flavorNote; /* 味わいの続き。美月が書いた分は残して、下に足す */
         }
-        for(const [field, pairs] of [["flavor", update.flavorReplacements], ["memo", update.memoReplacements]]){
+        if(Array.isArray(update.brewReplacements) && recipe.brew){
+          recipe.brew = { ...recipe.brew };
+          for(const [key, before, after] of update.brewReplacements) if(recipe.brew[key] === before) recipe.brew[key] = after; /* 美月が直した数字は、そのまま残す */
+        }
+        for(const [field, pairs] of [["flavor", update.flavorReplacements], ["memo", update.memoReplacements], ["concept", update.conceptReplacements]]){
           if(typeof recipe[field] !== "string" || !Array.isArray(pairs)) continue;
           for(const [before, after] of pairs) recipe[field] = recipe[field].split(before).join(after); /* 元の文が残っている時だけ替わる */
         }
